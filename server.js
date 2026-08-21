@@ -1,0 +1,269 @@
+const express = require("express");
+const fs = require("fs/promises");
+const path = require("path");
+const crypto = require("crypto");
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+const dataDirectory = path.join(__dirname, "data");
+const dataFile = path.join(dataDirectory, "goals.json");
+const publicDirectory = path.join(__dirname, "public");
+
+const completionStatuses = new Set([
+  "completed",
+  "partially_completed",
+  "not_completed"
+]);
+
+app.use(express.json());
+app.use(express.static(publicDirectory));
+
+async function ensureDataFile() {
+  await fs.mkdir(dataDirectory, { recursive: true });
+
+  try {
+    await fs.access(dataFile);
+  } catch {
+    await fs.writeFile(dataFile, "[]\n", "utf8");
+  }
+}
+
+async function readGoals() {
+  await ensureDataFile();
+
+  let raw;
+  try {
+    raw = await fs.readFile(dataFile, "utf8");
+  } catch (error) {
+    throw new Error(`Unable to read data file: ${error.message}`);
+  }
+
+  try {
+    const goals = JSON.parse(raw);
+
+    if (!Array.isArray(goals)) {
+      throw new Error("Root value must be an array.");
+    }
+
+    return goals;
+  } catch (error) {
+    throw new Error(`Invalid goals.json: ${error.message}`);
+  }
+}
+
+async function writeGoals(goals) {
+  const serialized = `${JSON.stringify(goals, null, 2)}\n`;
+  const temporaryFile = `${dataFile}.tmp`;
+
+  await fs.writeFile(temporaryFile, serialized, "utf8");
+  await fs.rename(temporaryFile, dataFile);
+}
+
+function validateCompletionPayload(body) {
+  if (!completionStatuses.has(body.status)) {
+    return "Invalid completion status.";
+  }
+
+  if (body.reflection !== undefined && body.reflection !== null && typeof body.reflection !== "string") {
+    return "Field 'reflection' must be a string.";
+  }
+
+  return null;
+}
+
+const { calculateDailySummary, calculateWeeklySummary, parseIsoWeek } = require("./lib/summary");
+const { calculateHistory } = require("./lib/history");
+const { filterGoalsByDate, isValidDateValue } = require("./lib/goals");
+const { validateGoalPayload } = require("./lib/validation");
+const { calculatePilotSummary } = require("./lib/pilot");
+
+app.get("/api/goals", async (req, res, next) => {
+  try {
+    const goals = await readGoals();
+    const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
+
+    if (!date) {
+      return res.json({ goals });
+    }
+
+    if (!isValidDateValue(date)) {
+      return res.status(400).json({ error: "Query parameter 'date' must contain a valid date." });
+    }
+
+    res.json({ goals: filterGoalsByDate(goals, date) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/daily-summary", async (req, res, next) => {
+  try {
+    const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())) {
+      return res.status(400).json({ error: "Query parameter 'date' must contain a valid date." });
+    }
+
+    const goals = await readGoals();
+    res.json({ summary: calculateDailySummary(goals, date) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/weekly-summary", async (req, res, next) => {
+  try {
+    const week = typeof req.query.week === "string" ? req.query.week.trim() : "";
+    const bounds = parseIsoWeek(week);
+
+    if (!bounds) {
+      return res.status(400).json({ error: "Query parameter 'week' must contain a valid ISO week (YYYY-Www)." });
+    }
+
+    const goals = await readGoals();
+    res.json({ summary: calculateWeeklySummary(goals, week) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+app.get("/api/pilot-summary", async (req, res, next) => {
+  try {
+    const startDate = typeof req.query.startDate === "string" ? req.query.startDate.trim() : "";
+    const endDate = typeof req.query.endDate === "string" ? req.query.endDate.trim() : "";
+
+    if (!isValidDateValue(startDate) || !isValidDateValue(endDate)) {
+      return res.status(400).json({ error: "Query parameters 'startDate' and 'endDate' must contain valid dates." });
+    }
+
+    if (startDate > endDate) {
+      return res.status(400).json({ error: "Pilot start date must not be after end date." });
+    }
+
+    const goals = await readGoals();
+    res.json({ summary: calculatePilotSummary(goals, startDate, endDate) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/history", async (req, res, next) => {
+  try {
+    const goals = await readGoals();
+    res.json({ history: calculateHistory(goals) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/goals", async (req, res, next) => {
+  try {
+    const validation = validateGoalPayload(req.body);
+
+    if (!validation.isValid) {
+      return res.status(400).json({
+        error: "Bitte korrigiere die markierten Pflichtfelder.",
+        fieldErrors: validation.fieldErrors
+      });
+    }
+
+    const goals = await readGoals();
+
+    if (goals.filter((goal) => goal.date === req.body.date).length >= 3) {
+      return res.status(400).json({
+        error: "A maximum of 3 goals is allowed per day."
+      });
+    }
+
+    const now = new Date().toISOString();
+
+    const goal = {
+      id: crypto.randomUUID(),
+      date: req.body.date.trim(),
+      title: req.body.title.trim(),
+      specific: req.body.specific.trim(),
+      measurable: req.body.measurable.trim(),
+      attractive: req.body.attractive.trim(),
+      realistic: req.body.realistic.trim(),
+      terminated: req.body.terminated.trim(),
+      status: "planned",
+      reflection: null,
+      completedAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    goals.push(goal);
+    await writeGoals(goals);
+
+    res.status(201).json({ goal });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/goals/:id/complete", async (req, res, next) => {
+  try {
+    const validationError = validateCompletionPayload(req.body);
+
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
+    }
+
+    const goals = await readGoals();
+    const goal = goals.find((item) => item.id === req.params.id);
+
+    if (!goal) {
+      return res.status(404).json({
+        error: "Goal not found."
+      });
+    }
+
+    if (goal.status !== "planned") {
+      return res.status(409).json({
+        error: "Goal is already completed and cannot be changed."
+      });
+    }
+
+    const now = new Date().toISOString();
+    const reflection = typeof req.body.reflection === "string"
+      ? req.body.reflection.trim()
+      : "";
+
+    goal.status = req.body.status;
+    goal.reflection = req.body.status === "completed" ? null : (reflection || null);
+    goal.completedAt = now;
+    goal.updatedAt = now;
+
+    await writeGoals(goals);
+
+    res.json({ goal });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error, req, res, next) => {
+  console.error(error);
+
+  res.status(500).json({
+    error: error.message || "Internal server error."
+  });
+});
+
+if (require.main === module) {
+  ensureDataFile()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`SMART Daily running at http://localhost:${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error(`Failed to start SMART Daily: ${error.message}`);
+      process.exit(1);
+    });
+}
+
+module.exports = { app };

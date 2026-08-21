@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SMART Daily</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <p class="eyebrow">SMART DAILY</p>
+      <h1>Tagesziele klar definieren und auswerten</h1>
+      <p class="intro">Spezifisch - Messbar - Attraktiv - Realistisch - Terminiert</p>
+    </header>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">NEUES TAGESZIEL</p>
+          <h2>Ziel definieren</h2>
+        </div>
+      </div>
+
+      <div id="message" class="message" hidden></div>
+
+      <form id="goal-form">
+        <div class="grid two-columns">
+          <label>
+            <span>Datum</span>
+            <input id="date" name="date" type="date" required aria-describedby="date-error">
+            <span id="date-error" class="field-error" data-field-error="date" hidden></span>
+          </label>
+
+          <label>
+            <span>T - Terminiert</span>
+            <input id="terminated" name="terminated" type="datetime-local" required aria-describedby="terminated-error">
+            <span id="terminated-error" class="field-error" data-field-error="terminated" hidden></span>
+          </label>
+        </div>
+
+        <label>
+          <span>Aufgabe / Ziel</span>
+          <input id="title" name="title" type="text" maxlength="160" required aria-describedby="title-error">
+          <span id="title-error" class="field-error" data-field-error="title" hidden></span>
+        </label>
+
+        <label>
+          <span>S - Spezifisch</span>
+          <textarea id="specific" name="specific" rows="4" required aria-describedby="specific-error"></textarea>
+          <span id="specific-error" class="field-error" data-field-error="specific" hidden></span>
+        </label>
+
+        <label>
+          <span>M - Messbar</span>
+          <textarea id="measurable" name="measurable" rows="4" required aria-describedby="measurable-error"></textarea>
+          <span id="measurable-error" class="field-error" data-field-error="measurable" hidden></span>
+        </label>
+
+        <label>
+          <span>A - Attraktiv</span>
+          <textarea id="attractive" name="attractive" rows="4" required aria-describedby="attractive-error"></textarea>
+          <span id="attractive-error" class="field-error" data-field-error="attractive" hidden></span>
+        </label>
+
+        <label>
+          <span>R - Realistisch</span>
+          <textarea id="realistic" name="realistic" rows="4" required aria-describedby="realistic-error"></textarea>
+          <span id="realistic-error" class="field-error" data-field-error="realistic" hidden></span>
+        </label>
+
+        <button type="submit">Ziel speichern</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">TAGESAUSWERTUNG</p>
+          <h2>Tagesfortschritt</h2>
+        </div>
+
+        <label class="summary-date-control">
+          <span>Tag</span>
+          <input id="summary-date" type="date">
+        </label>
+      </div>
+
+      <div id="daily-summary" class="daily-summary"></div>
+    </section>
+
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">GESPEICHERTE ZIELE</p>
+          <h2>Tagesziele</h2>
+        </div>
+        <button id="reload-button" class="secondary-button" type="button">Neu laden</button>
+      </div>
+
+      <div id="goals" class="goals"></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">WOCHENAUSWERTUNG</p>
+          <h2>Wochenfortschritt</h2>
+        </div>
+
+        <label class="summary-date-control">
+          <span>Kalenderwoche</span>
+          <input id="summary-week" type="week">
+        </label>
+      </div>
+
+      <div id="weekly-summary" class="weekly-summary"></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">PILOT-AUSWERTUNG</p>
+          <h2>Erprobungszeitraum</h2>
+        </div>
+
+        <div class="pilot-date-controls">
+          <label class="summary-date-control">
+            <span>Von</span>
+            <input id="pilot-start-date" type="date">
+          </label>
+          <label class="summary-date-control">
+            <span>Bis</span>
+            <input id="pilot-end-date" type="date">
+          </label>
+        </div>
+      </div>
+
+      <div id="pilot-summary" class="pilot-summary"></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">HISTORIE</p>
+          <h2>Vergangene SMART-Ziele</h2>
+        </div>
+        <button id="history-reload-button" class="secondary-button" type="button">Neu laden</button>
+      </div>
+
+      <div id="history" class="history"></div>
+    </section>  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

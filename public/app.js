@@ -1,0 +1,698 @@
+const form = document.getElementById("goal-form");
+const goalsContainer = document.getElementById("goals");
+const message = document.getElementById("message");
+const reloadButton = document.getElementById("reload-button");
+const summaryDateInput = document.getElementById("summary-date");
+const dailySummaryContainer = document.getElementById("daily-summary");
+const summaryWeekInput = document.getElementById("summary-week");
+const weeklySummaryContainer = document.getElementById("weekly-summary");
+const historyContainer = document.getElementById("history");
+const historyReloadButton = document.getElementById("history-reload-button");
+const pilotStartDateInput = document.getElementById("pilot-start-date");
+const pilotEndDateInput = document.getElementById("pilot-end-date");
+const pilotSummaryContainer = document.getElementById("pilot-summary");
+const fieldErrorElements = form.querySelectorAll("[data-field-error]");
+
+const goalFieldLabels = {
+  date: "Datum",
+  title: "Aufgabe / Ziel",
+  specific: "S - Spezifisch",
+  measurable: "M - Messbar",
+  attractive: "A - Attraktiv",
+  realistic: "R - Realistisch",
+  terminated: "T - Terminiert"
+};
+
+function clearValidationErrors() {
+  fieldErrorElements.forEach((element) => {
+    const field = element.dataset.fieldError;
+    const input = form.elements[field];
+
+    element.textContent = "";
+    element.hidden = true;
+    input?.classList.remove("input-error");
+    input?.removeAttribute("aria-invalid");
+  });
+}
+
+function setFieldError(field, text) {
+  const input = form.elements[field];
+  const errorElement = form.querySelector(`[data-field-error="${field}"]`);
+
+  if (!input || !errorElement) {
+    return;
+  }
+
+  errorElement.textContent = text;
+  errorElement.hidden = false;
+  input.classList.add("input-error");
+  input.setAttribute("aria-invalid", "true");
+}
+
+function validateGoalForm() {
+  clearValidationErrors();
+  const fieldErrors = {};
+
+  Object.entries(goalFieldLabels).forEach(([field, label]) => {
+    const input = form.elements[field];
+    const value = typeof input?.value === "string" ? input.value.trim() : "";
+
+    if (!value) {
+      fieldErrors[field] = `${label} ist erforderlich.`;
+    }
+  });
+
+  Object.entries(fieldErrors).forEach(([field, text]) => setFieldError(field, text));
+  return Object.keys(fieldErrors).length === 0;
+}
+
+function applyServerFieldErrors(fieldErrors = {}) {
+  clearValidationErrors();
+  Object.entries(fieldErrors).forEach(([field, text]) => setFieldError(field, text));
+}
+
+const statusLabels = {
+  planned: "Geplant",
+  completed: "Erreicht",
+  partially_completed: "Teilweise erreicht",
+  not_completed: "Nicht erreicht"
+};
+
+const weekdayLabels = [
+  "Montag",
+  "Dienstag",
+  "Mittwoch",
+  "Donnerstag",
+  "Freitag",
+  "Samstag",
+  "Sonntag"
+];
+
+function getLocalDateValue(date = new Date()) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 10);
+}
+
+function getIsoWeekValue(dateValue) {
+  const date = new Date(`${dateValue}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const day = date.getUTCDay() || 7;
+  const thursday = new Date(date);
+  thursday.setUTCDate(date.getUTCDate() + 4 - day);
+  const year = thursday.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const week = Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7);
+
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+function setDefaultDateValues() {
+  const now = new Date();
+  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  const today = localDate.toISOString().slice(0, 10);
+
+  document.getElementById("date").value = today;
+
+  if (!summaryDateInput.value) {
+    summaryDateInput.value = today;
+  }
+
+  if (!summaryWeekInput.value) {
+    summaryWeekInput.value = getIsoWeekValue(today);
+  }
+
+  if (!pilotEndDateInput.value) {
+    pilotEndDateInput.value = today;
+  }
+
+  if (!pilotStartDateInput.value) {
+    const pilotStart = new Date(`${today}T12:00:00Z`);
+    pilotStart.setUTCDate(pilotStart.getUTCDate() - 13);
+    pilotStartDateInput.value = pilotStart.toISOString().slice(0, 10);
+  }
+
+  localDate.setHours(16, 30, 0, 0);
+  document.getElementById("terminated").value = localDate.toISOString().slice(0, 16);
+}
+
+function showMessage(text, type = "success") {
+  message.textContent = text;
+  message.className = `message ${type}`;
+  message.hidden = false;
+}
+
+function hideMessage() {
+  message.hidden = true;
+}
+
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, options);
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const error = new Error(payload.error || "Request failed.");
+    error.fieldErrors = payload.fieldErrors || {};
+    throw error;
+  }
+
+  return payload;
+}
+
+async function loadGoals() {
+  const date = summaryDateInput.value || getLocalDateValue();
+  goalsContainer.innerHTML = '<p class="empty">Ziele werden geladen...</p>';
+
+  try {
+    const { goals } = await apiRequest(`/api/goals?date=${encodeURIComponent(date)}`);
+    renderGoals(goals, date);
+  } catch (error) {
+    goalsContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function loadDailySummary() {
+  const date = summaryDateInput.value;
+
+  if (!date) {
+    dailySummaryContainer.innerHTML = '<p class="empty">Bitte einen Tag auswählen.</p>';
+    return;
+  }
+
+  dailySummaryContainer.innerHTML = '<p class="empty">Tagesauswertung wird geladen...</p>';
+
+  try {
+    const { summary } = await apiRequest(`/api/daily-summary?date=${encodeURIComponent(date)}`);
+    renderDailySummary(summary);
+  } catch (error) {
+    dailySummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function loadWeeklySummary() {
+  const week = summaryWeekInput.value;
+
+  if (!week) {
+    weeklySummaryContainer.innerHTML = '<p class="empty">Bitte eine Kalenderwoche auswählen.</p>';
+    return;
+  }
+
+  weeklySummaryContainer.innerHTML = '<p class="empty">Wochenauswertung wird geladen...</p>';
+
+  try {
+    const { summary } = await apiRequest(`/api/weekly-summary?week=${encodeURIComponent(week)}`);
+    renderWeeklySummary(summary);
+  } catch (error) {
+    weeklySummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function loadPilotSummary() {
+  const startDate = pilotStartDateInput.value;
+  const endDate = pilotEndDateInput.value;
+
+  if (!startDate || !endDate) {
+    pilotSummaryContainer.innerHTML = '<p class="empty">Bitte Start- und Enddatum auswählen.</p>';
+    return;
+  }
+
+  pilotSummaryContainer.innerHTML = '<p class="empty">Pilot-Auswertung wird geladen...</p>';
+
+  try {
+    const { summary } = await apiRequest(`/api/pilot-summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`);
+    renderPilotSummary(summary);
+  } catch (error) {
+    pilotSummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function loadHistory() {
+  historyContainer.innerHTML = '<p class="empty">Historie wird geladen...</p>';
+
+  try {
+    const { history } = await apiRequest("/api/history");
+    renderHistory(history);
+  } catch (error) {
+    historyContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function refreshData() {
+  await Promise.all([loadGoals(), loadDailySummary(), loadWeeklySummary(), loadPilotSummary(), loadHistory()]);
+}
+
+async function createGoal(event) {
+  event.preventDefault();
+  hideMessage();
+
+  if (!validateGoalForm()) {
+    showMessage("Bitte korrigiere die markierten Pflichtfelder.", "error");
+    return;
+  }
+
+  const formData = new FormData(form);
+
+  const payload = {
+    date: formData.get("date").trim(),
+    title: formData.get("title").trim(),
+    specific: formData.get("specific").trim(),
+    measurable: formData.get("measurable").trim(),
+    attractive: formData.get("attractive").trim(),
+    realistic: formData.get("realistic").trim(),
+    terminated: formData.get("terminated").trim()
+  };
+
+  try {
+    await apiRequest("/api/goals", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    summaryDateInput.value = payload.date;
+    summaryWeekInput.value = getIsoWeekValue(payload.date);
+    form.reset();
+    clearValidationErrors();
+    setDefaultDateValues();
+    showMessage("Tagesziel wurde gespeichert.");
+    await refreshData();
+  } catch (error) {
+    if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
+      applyServerFieldErrors(error.fieldErrors);
+    }
+    showMessage(error.message, "error");
+  }
+}
+
+async function completeGoal(goalId, status, reflection, controls, goalDate) {
+  controls.forEach((control) => {
+    control.disabled = true;
+  });
+  hideMessage();
+
+  try {
+    await apiRequest(`/api/goals/${encodeURIComponent(goalId)}/complete`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ status, reflection })
+    });
+
+    summaryDateInput.value = goalDate;
+    summaryWeekInput.value = getIsoWeekValue(goalDate);
+    showMessage("Tagesziel wurde abgeschlossen.");
+    await refreshData();
+  } catch (error) {
+    showMessage(error.message, "error");
+    controls.forEach((control) => {
+      control.disabled = false;
+    });
+  }
+}
+
+function renderDailySummary(summary) {
+  const noCompletedGoals = summary.completedTotal === 0;
+  const rateText = noCompletedGoals ? "Noch keine abgeschlossenen Ziele" : `${summary.completionRate} %`;
+
+  dailySummaryContainer.innerHTML = `
+    <div class="summary-overview">
+      <div>
+        <p class="summary-label">${escapeHtml(formatDate(summary.date))}</p>
+        <strong class="summary-rate">${escapeHtml(rateText)}</strong>
+        <p class="summary-caption">Tagesquote</p>
+      </div>
+      <div class="summary-progress" aria-label="Tagesquote ${escapeHtml(String(summary.completionRate))} Prozent">
+        <div class="summary-progress-bar" style="width: ${Math.max(0, Math.min(100, summary.completionRate))}%"></div>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      ${renderSummaryMetric("Ziele", summary.total)}
+      ${renderSummaryMetric("Geplant", summary.planned)}
+      ${renderSummaryMetric("Erreicht", summary.completed)}
+      ${renderSummaryMetric("Teilweise erreicht", summary.partiallyCompleted)}
+      ${renderSummaryMetric("Nicht erreicht", summary.notCompleted)}
+    </div>
+
+    <p class="summary-rule">Quote: Erreicht = 100 %, Teilweise erreicht = 50 %, Nicht erreicht = 0 %. Geplante Ziele werden nicht eingerechnet.</p>
+  `;
+}
+
+function renderPilotSummary(summary) {
+  const noCompletedGoals = summary.completedTotal === 0;
+  const rateText = noCompletedGoals ? "Noch keine abgeschlossenen Ziele" : `${summary.achievementRate} %`;
+
+  pilotSummaryContainer.innerHTML = `
+    <div class="summary-overview">
+      <div>
+        <p class="summary-label">${escapeHtml(formatDate(summary.startDate))} - ${escapeHtml(formatDate(summary.endDate))}</p>
+        <strong class="summary-rate">${escapeHtml(rateText)}</strong>
+        <p class="summary-caption">Erreichungsquote</p>
+      </div>
+      <div class="summary-progress" aria-label="Erreichungsquote ${escapeHtml(String(summary.achievementRate))} Prozent">
+        <div class="summary-progress-bar" style="width: ${Math.max(0, Math.min(100, summary.achievementRate))}%"></div>
+      </div>
+    </div>
+
+    <div class="pilot-grid">
+      ${renderSummaryMetric("Ziele gesamt", summary.total)}
+      ${renderSummaryMetric("Erreicht", summary.completed)}
+      ${renderSummaryMetric("Teilweise erreicht", summary.partiallyCompleted)}
+      ${renderSummaryMetric("Nicht erreicht", summary.notCompleted)}
+      ${renderSummaryMetric("Geplant", summary.planned)}
+      ${renderSummaryMetric("Genutzte Tage", summary.usedDays)}
+    </div>
+
+    <p class="summary-rule">Erreichungsquote: vollständig erreichte Ziele / alle abgeschlossenen Ziele × 100. Geplante Ziele zählen zur Gesamtzahl und zu genutzten Tagen, aber nicht zur Erreichungsquote.</p>
+  `;
+}
+
+function renderWeeklySummary(summary) {
+  const noCompletedGoals = summary.completedTotal === 0;
+  const rateText = noCompletedGoals ? "Noch keine abgeschlossenen Ziele" : `${summary.completionRate} %`;
+
+  weeklySummaryContainer.innerHTML = `
+    <div class="summary-overview">
+      <div>
+        <p class="summary-label">${escapeHtml(formatDate(summary.startDate))} - ${escapeHtml(formatDate(summary.endDate))}</p>
+        <strong class="summary-rate">${escapeHtml(rateText)}</strong>
+        <p class="summary-caption">Wochenquote</p>
+      </div>
+      <div class="summary-progress" aria-label="Wochenquote ${escapeHtml(String(summary.completionRate))} Prozent">
+        <div class="summary-progress-bar" style="width: ${Math.max(0, Math.min(100, summary.completionRate))}%"></div>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      ${renderSummaryMetric("Ziele", summary.total)}
+      ${renderSummaryMetric("Geplant", summary.planned)}
+      ${renderSummaryMetric("Erreicht", summary.completed)}
+      ${renderSummaryMetric("Teilweise erreicht", summary.partiallyCompleted)}
+      ${renderSummaryMetric("Nicht erreicht", summary.notCompleted)}
+    </div>
+
+    <div class="week-days">
+      ${summary.days.map((day, index) => renderWeekDay(day, weekdayLabels[index])).join("")}
+    </div>
+
+    <p class="summary-rule">Wochenquote: Erreicht = 100 %, Teilweise erreicht = 50 %, Nicht erreicht = 0 %. Geplante Ziele werden nicht eingerechnet. Die Quote wird über alle abgeschlossenen Ziele der Woche berechnet.</p>
+  `;
+}
+
+function renderWeekDay(day, weekday) {
+  const rateText = day.completedTotal === 0 ? "-" : `${day.completionRate} %`;
+
+  return `
+    <article class="week-day">
+      <div class="week-day-heading">
+        <div>
+          <strong>${escapeHtml(weekday)}</strong>
+          <span>${escapeHtml(formatDate(day.date))}</span>
+        </div>
+        <strong>${escapeHtml(rateText)}</strong>
+      </div>
+      <div class="week-day-metrics">
+        <span>Ziele <strong>${escapeHtml(String(day.total))}</strong></span>
+        <span>Geplant <strong>${escapeHtml(String(day.planned))}</strong></span>
+        <span>Erreicht <strong>${escapeHtml(String(day.completed))}</strong></span>
+        <span>Teilweise <strong>${escapeHtml(String(day.partiallyCompleted))}</strong></span>
+        <span>Nicht erreicht <strong>${escapeHtml(String(day.notCompleted))}</strong></span>
+      </div>
+    </article>
+  `;
+}
+
+function renderSummaryMetric(label, value) {
+  return `
+    <div class="summary-metric">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(String(value))}</strong>
+    </div>
+  `;
+}
+
+function renderHistory(history) {
+  if (!history.groups.length) {
+    historyContainer.innerHTML = '<p class="empty">Noch keine abgeschlossenen SMART-Ziele vorhanden.</p>';
+    return;
+  }
+
+  historyContainer.innerHTML = history.groups.map((group) => `
+    <section class="history-day">
+      <div class="history-day-heading">
+        <div>
+          <p class="eyebrow">${escapeHtml(formatDate(group.date))}</p>
+          <h3>${escapeHtml(String(group.goals.length))} ${group.goals.length === 1 ? "Ziel" : "Ziele"}</h3>
+        </div>
+      </div>
+
+      <div class="history-goals">
+        ${group.goals.map(renderHistoryGoal).join("")}
+      </div>
+    </section>
+  `).join("");
+}
+
+function renderHistoryGoal(goal) {
+  const reflection = goal.reflection
+    ? `<div class="history-detail"><strong>Reflexion</strong><p>${escapeHtml(goal.reflection)}</p></div>`
+    : "";
+  const completedAt = goal.completedAt
+    ? `<div class="history-detail"><strong>Abgeschlossen</strong><p>${escapeHtml(formatDateTime(goal.completedAt))}</p></div>`
+    : "";
+
+  return `
+    <article class="history-card">
+      <div class="goal-card-header">
+        <div>
+          <p class="goal-date">${escapeHtml(formatDate(goal.date))}</p>
+          <h3>${escapeHtml(goal.title)}</h3>
+        </div>
+        <span class="status-badge status-${escapeHtml(goal.status)}">
+          ${escapeHtml(statusLabels[goal.status] || goal.status)}
+        </span>
+      </div>
+
+      <dl class="smart-fields">
+        ${renderField("S", "Spezifisch", goal.specific)}
+        ${renderField("M", "Messbar", goal.measurable)}
+        ${renderField("A", "Attraktiv", goal.attractive)}
+        ${renderField("R", "Realistisch", goal.realistic)}
+        ${renderField("T", "Terminiert", formatDateTime(goal.terminated))}
+      </dl>
+
+      <div class="history-result">
+        ${reflection}
+        ${completedAt}
+        <p class="locked-note">Historischer Eintrag - nur lesbar.</p>
+      </div>
+    </article>
+  `;
+}
+
+function renderGoals(goals, date) {
+  if (!goals.length) {
+    goalsContainer.innerHTML = `<p class="empty">Keine Tagesziele für ${escapeHtml(formatDate(date))} vorhanden.</p>`;
+    return;
+  }
+
+  const sortedGoals = [...goals].sort((a, b) => {
+    return new Date(b.createdAt) - new Date(a.createdAt);
+  });
+
+  goalsContainer.innerHTML = sortedGoals.map((goal) => `
+    <article class="goal-card">
+      <div class="goal-card-header">
+        <div>
+          <p class="goal-date">${escapeHtml(formatDate(goal.date))}</p>
+          <h3>${escapeHtml(goal.title)}</h3>
+        </div>
+
+        <span class="status-badge status-${escapeHtml(goal.status)}">
+          ${escapeHtml(statusLabels[goal.status] || goal.status)}
+        </span>
+      </div>
+
+      <dl class="smart-fields">
+        ${renderField("S", "Spezifisch", goal.specific)}
+        ${renderField("M", "Messbar", goal.measurable)}
+        ${renderField("A", "Attraktiv", goal.attractive)}
+        ${renderField("R", "Realistisch", goal.realistic)}
+        ${renderField("T", "Terminiert", formatDateTime(goal.terminated))}
+      </dl>
+
+      ${goal.status === "planned" ? renderCompletionControls(goal) : renderCompletionResult(goal)}
+    </article>
+  `).join("");
+
+  bindCompletionControls();
+}
+
+function renderCompletionControls(goal) {
+  return `
+    <section class="completion-panel" data-completion-panel="${escapeHtml(goal.id)}" data-goal-date="${escapeHtml(goal.date)}">
+      <h4>Tagesziel abschliessen</h4>
+
+      <label>
+        <span>Ergebnis</span>
+        <select data-completion-status="${escapeHtml(goal.id)}">
+          <option value="">Bitte auswählen</option>
+          <option value="completed">Erreicht</option>
+          <option value="partially_completed">Teilweise erreicht</option>
+          <option value="not_completed">Nicht erreicht</option>
+        </select>
+      </label>
+
+      <label class="reflection-field" data-reflection-field="${escapeHtml(goal.id)}" hidden>
+        <span>Kurze Reflexion / Grund für Abweichung</span>
+        <textarea data-reflection="${escapeHtml(goal.id)}" rows="3"></textarea>
+      </label>
+
+      <button type="button" data-complete-goal="${escapeHtml(goal.id)}" disabled>
+        Ziel abschliessen
+      </button>
+    </section>
+  `;
+}
+
+function renderCompletionResult(goal) {
+  const reflection = goal.reflection
+    ? `
+      <div class="completion-detail">
+        <strong>Reflexion</strong>
+        <p>${escapeHtml(goal.reflection)}</p>
+      </div>
+    `
+    : "";
+
+  const completedAt = goal.completedAt
+    ? `
+      <div class="completion-detail">
+        <strong>Abgeschlossen</strong>
+        <p>${escapeHtml(formatDateTime(goal.completedAt))}</p>
+      </div>
+    `
+    : "";
+
+  return `
+    <section class="completion-result">
+      <p class="locked-note">Dieses Ziel ist abgeschlossen und kann nicht mehr verändert werden.</p>
+      ${reflection}
+      ${completedAt}
+    </section>
+  `;
+}
+
+function bindCompletionControls() {
+  goalsContainer.querySelectorAll("[data-completion-panel]").forEach((panel) => {
+    const goalId = panel.dataset.completionPanel;
+    const goalDate = panel.dataset.goalDate;
+    const statusSelect = panel.querySelector(`[data-completion-status="${goalId}"]`);
+    const reflectionField = panel.querySelector(`[data-reflection-field="${goalId}"]`);
+    const reflectionInput = panel.querySelector(`[data-reflection="${goalId}"]`);
+    const completeButton = panel.querySelector(`[data-complete-goal="${goalId}"]`);
+
+    statusSelect.addEventListener("change", () => {
+      const needsReflection = statusSelect.value === "partially_completed" || statusSelect.value === "not_completed";
+      reflectionField.hidden = !needsReflection;
+      completeButton.disabled = statusSelect.value === "";
+
+      if (!needsReflection) {
+        reflectionInput.value = "";
+      }
+    });
+
+    completeButton.addEventListener("click", () => {
+      const status = statusSelect.value;
+
+      if (!status) {
+        return;
+      }
+
+      completeGoal(
+        goalId,
+        status,
+        reflectionInput.value.trim(),
+        [statusSelect, reflectionInput, completeButton],
+        goalDate
+      );
+    });
+  });
+}
+
+function renderField(letter, label, value) {
+  return `
+    <div class="smart-field">
+      <dt><strong>${letter}</strong> - ${label}</dt>
+      <dd>${escapeHtml(value)}</dd>
+    </div>
+  `;
+}
+
+function formatDate(value) {
+  const date = new Date(`${value}T00:00:00`);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("de-CH", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  }).format(date);
+}
+
+function formatDateTime(value) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("de-CH", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  }).format(date);
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+form.addEventListener("submit", createGoal);
+form.addEventListener("input", (event) => {
+  const field = event.target?.name;
+  if (!field || !goalFieldLabels[field]) return;
+
+  const value = event.target.value.trim();
+  if (value) {
+    const errorElement = form.querySelector(`[data-field-error="${field}"]`);
+    errorElement.textContent = "";
+    errorElement.hidden = true;
+    event.target.classList.remove("input-error");
+    event.target.removeAttribute("aria-invalid");
+  }
+});
+reloadButton.addEventListener("click", refreshData);
+summaryDateInput.addEventListener("change", async () => {
+  await Promise.all([loadDailySummary(), loadGoals()]);
+});
+summaryWeekInput.addEventListener("change", loadWeeklySummary);
+pilotStartDateInput.addEventListener("change", loadPilotSummary);
+pilotEndDateInput.addEventListener("change", loadPilotSummary);
+historyReloadButton.addEventListener("click", loadHistory);
+
+setDefaultDateValues();
+refreshData();
