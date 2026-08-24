@@ -1,6 +1,135 @@
-# SMART Daily 0.7.0
+# SMART Daily 0.8.0
 
-## Start
+SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
+
+The application follows the workflow:
+
+**Define -> Execute -> Complete -> Evaluate -> Review**
+
+Software-related daily goals are intended to be defined together with concrete acceptance tests before implementation.
+
+## Features
+
+### SMART goal definition
+
+- Create daily goals with all five SMART fields:
+  - S - Spezifisch
+  - M - Messbar
+  - A - Attraktiv
+  - R - Realistisch
+  - T - Terminiert
+- Date and deadline for every goal
+- New goals start with status `Geplant`
+- Required-field validation
+- Empty values and whitespace-only values are rejected
+- Validation errors are shown directly in the form
+- Existing valid input remains available after a validation error
+
+### Goal completion
+
+A planned goal can be completed once as:
+
+- `Erreicht`
+- `Teilweise erreicht`
+- `Nicht erreicht`
+
+Completed goals are immutable. A reflection can be stored for deviations and the completion timestamp is retained.
+
+### Daily evaluation
+
+The daily summary shows:
+
+- number of goals
+- planned goals
+- reached goals
+- partially reached goals
+- not reached goals
+- daily completion rate
+
+Weighting:
+
+- Erreicht = 100 %
+- Teilweise erreicht = 50 %
+- Nicht erreicht = 0 %
+- Geplant is excluded from the completion-rate calculation
+
+### Weekly evaluation
+
+The weekly summary groups goals from Monday through Sunday and shows:
+
+- daily goal/status counts
+- daily completion rates
+- overall weekly counts
+- weekly completion rate
+
+The weekly rate is calculated from all completed goals in the selected week rather than from the average of the individual daily percentages.
+
+### History
+
+Completed goals are available in a read-only history:
+
+- grouped by date
+- newest dates first
+- multiple goals per day supported
+- complete SMART fields displayed
+- final status displayed
+- reflection displayed when available
+- completion timestamp displayed
+- historical goals cannot be edited
+
+### Pilot evaluation
+
+A freely selectable pilot period can be evaluated using the stored goal data.
+
+The pilot summary shows:
+
+- total goals
+- reached goals
+- partially reached goals
+- not reached goals
+- planned goals
+- used calendar days
+- planned workdays
+- used workdays
+- achievement rate
+- usage rate
+
+Achievement rate:
+
+```text
+reached goals / all completed goals * 100
+```
+
+Planned goals are excluded from the achievement rate.
+
+Usage rate:
+
+```text
+used workdays / planned workdays * 100
+```
+
+For version 0.8.0, planned workdays are Monday through Friday. Public holidays are not detected automatically.
+
+### Pilot review
+
+A pilot period can additionally store a qualitative closing review:
+
+- Did SMART Daily improve daily structure?
+- Did SMART Daily improve traceability?
+- Short pilot conclusion
+
+The review is stored per exact start/end date range. Re-saving the same period updates the existing review instead of creating a duplicate.
+
+## Requirements
+
+- Node.js
+- npm
+
+No database or additional external service is required.
+
+## Installation and start
+
+From the project directory:
 
 ```powershell
 npm install
@@ -8,35 +137,105 @@ npm test
 npm start
 ```
 
-Open `http://localhost:3000`.
+Then open:
 
-## Scope
-
-- SMART daily goals with S, M, A, R and T
-- Persistent JSON storage
-- One-time completion with reflection and immutable completed goals
-- Daily summary and completion rate
-- Weekly summary and completion rate
-- Read-only history of completed SMART goals, grouped by date
-- Historical display of SMART fields, status, reflection and completion timestamp
+```text
+http://localhost:3000
+```
 
 ## Tests
 
-`npm test` executes daily summary, weekly summary and history tests.
+Run the complete automated test suite with:
 
-## 0.5.3 update notes
+```powershell
+npm test
+```
 
-- The Tagesziele section is filtered to the selected day, so historical completed goals are shown only in Historie.
-- The API supports `GET /api/goals?date=YYYY-MM-DD`.
-- Release ZIPs no longer contain `data/goals.json` to avoid overwriting local user data during upgrades.
-- Before upgrading into a new folder, copy your existing `data/goals.json` from the previous working version.
+Version 0.8.0 executes these test groups:
 
-## 0.5.3
+- Daily summary tests
+- Weekly summary tests
+- History tests
+- Goals filtering/API tests
+- Goal validation tests
+- Pilot summary tests
+- Pilot review tests
 
-- UI order: Saved goals now appears before History.
-- No functional, API, or data-model changes.
-- `data/goals.json` is not included in the release ZIP; copy your existing file into `data/goals.json` before testing if you want to retain prior local data.
+A successful run reports `PASS` for all seven groups.
 
-## 0.5.3 UI order
+## Local data and persistence
 
-The current-day goal list is placed directly below the new-goal form, followed by daily summary, weekly summary, and history. No API, data-model, or persistence behavior changed.
+SMART Daily stores local user data in the `data` directory.
+
+Current persistent files:
+
+```text
+data/goals.json
+data/pilot-reviews.json
+```
+
+These files are intentionally excluded from Git and from release ZIP files because they contain local user state.
+
+If the files do not exist, the application creates them when needed.
+
+### Upgrading to a new release folder
+
+To keep existing local data when moving to a new version, copy the current data files from the previous project directory before starting the new release:
+
+```text
+old-version/data/goals.json
+-> new-version/data/goals.json
+
+old-version/data/pilot-reviews.json
+-> new-version/data/pilot-reviews.json
+```
+
+If `pilot-reviews.json` does not exist yet, no copy is required.
+
+## Project structure
+
+```text
+SMART_Daily_0.8.0/
+|-- lib/
+|   |-- goals.js
+|   |-- history.js
+|   |-- pilot.js
+|   |-- pilot-review.js
+|   |-- summary.js
+|   `-- validation.js
+|-- public/
+|   |-- app.js
+|   |-- index.html
+|   `-- styles.css
+|-- tests/
+|   |-- daily-summary.test.js
+|   |-- goals-api.test.js
+|   |-- history.test.js
+|   |-- pilot-review.test.js
+|   |-- pilot-summary.test.js
+|   |-- validation.test.js
+|   `-- weekly-summary.test.js
+|-- .gitignore
+|-- package.json
+|-- package-lock.json
+|-- README.md
+`-- server.js
+```
+
+The `data` directory is created/used locally for persistent user data and its user-state files are not part of the release archive.
+
+## Version 0.8.0
+
+Version 0.8.0 extends the pilot evaluation introduced in 0.7.0 with:
+
+- planned workday calculation
+- used workday calculation
+- usage rate
+- weekend exclusion for planned workdays
+- persistent pilot review
+- daily-structure assessment
+- traceability assessment
+- pilot conclusion
+- automated pilot-review tests
+
+Existing daily, weekly, history, filtering and validation behavior remains supported.
