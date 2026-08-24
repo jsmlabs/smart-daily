@@ -527,3 +527,24 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+.pilot-review-form {
+  display: grid;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid #e7e9ed;
+}
+
+.pilot-review-heading {
+  margin-bottom: 0;
+}
+
+.pilot-review-form h3 {
+  margin: 0;
+}
+
+.pilot-review-saved {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #5a616b;
+}

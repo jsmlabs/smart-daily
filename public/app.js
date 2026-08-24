@@ -11,6 +11,12 @@ const historyReloadButton = document.getElementById("history-reload-button");
 const pilotStartDateInput = document.getElementById("pilot-start-date");
 const pilotEndDateInput = document.getElementById("pilot-end-date");
 const pilotSummaryContainer = document.getElementById("pilot-summary");
+const pilotReviewForm = document.getElementById("pilot-review-form");
+const pilotStructureRating = document.getElementById("pilot-structure-rating");
+const pilotTraceabilityRating = document.getElementById("pilot-traceability-rating");
+const pilotConclusion = document.getElementById("pilot-conclusion");
+const pilotReviewMessage = document.getElementById("pilot-review-message");
+const pilotReviewSaved = document.getElementById("pilot-review-saved");
 const fieldErrorElements = form.querySelectorAll("[data-field-error]");
 
 const goalFieldLabels = {
@@ -213,16 +219,87 @@ async function loadPilotSummary() {
 
   if (!startDate || !endDate) {
     pilotSummaryContainer.innerHTML = '<p class="empty">Bitte Start- und Enddatum auswählen.</p>';
+    clearPilotReview();
     return;
   }
 
   pilotSummaryContainer.innerHTML = '<p class="empty">Pilot-Auswertung wird geladen...</p>';
 
   try {
-    const { summary } = await apiRequest(`/api/pilot-summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`);
+    const [{ summary }, { review }] = await Promise.all([
+      apiRequest(`/api/pilot-summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
+      apiRequest(`/api/pilot-review?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`)
+    ]);
     renderPilotSummary(summary);
+    renderPilotReview(review);
   } catch (error) {
     pilotSummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    clearPilotReview();
+  }
+}
+
+function clearPilotReview() {
+  pilotStructureRating.value = "";
+  pilotTraceabilityRating.value = "";
+  pilotConclusion.value = "";
+  pilotReviewSaved.hidden = true;
+  pilotReviewMessage.hidden = true;
+}
+
+function renderPilotReview(review) {
+  pilotReviewMessage.hidden = true;
+
+  if (!review) {
+    pilotStructureRating.value = "";
+    pilotTraceabilityRating.value = "";
+    pilotConclusion.value = "";
+    pilotReviewSaved.hidden = true;
+    return;
+  }
+
+  pilotStructureRating.value = review.structureRating;
+  pilotTraceabilityRating.value = review.traceabilityRating;
+  pilotConclusion.value = review.conclusion;
+  pilotReviewSaved.textContent = `Gespeichert: ${formatDateTime(review.updatedAt)}`;
+  pilotReviewSaved.hidden = false;
+}
+
+async function savePilotReview(event) {
+  event.preventDefault();
+  pilotReviewMessage.hidden = true;
+  pilotReviewSaved.hidden = true;
+
+  const startDate = pilotStartDateInput.value;
+  const endDate = pilotEndDateInput.value;
+
+  if (!startDate || !endDate) {
+    pilotReviewMessage.textContent = "Bitte zuerst einen gültigen Pilotzeitraum auswählen.";
+    pilotReviewMessage.className = "message error";
+    pilotReviewMessage.hidden = false;
+    return;
+  }
+
+  try {
+    const { review } = await apiRequest("/api/pilot-review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        startDate,
+        endDate,
+        structureRating: pilotStructureRating.value,
+        traceabilityRating: pilotTraceabilityRating.value,
+        conclusion: pilotConclusion.value.trim()
+      })
+    });
+
+    renderPilotReview(review);
+    pilotReviewMessage.textContent = "Pilotabschluss wurde gespeichert.";
+    pilotReviewMessage.className = "message success";
+    pilotReviewMessage.hidden = false;
+  } catch (error) {
+    pilotReviewMessage.textContent = error.message;
+    pilotReviewMessage.className = "message error";
+    pilotReviewMessage.hidden = false;
   }
 }
 
@@ -364,9 +441,12 @@ function renderPilotSummary(summary) {
       ${renderSummaryMetric("Nicht erreicht", summary.notCompleted)}
       ${renderSummaryMetric("Geplant", summary.planned)}
       ${renderSummaryMetric("Genutzte Tage", summary.usedDays)}
+      ${renderSummaryMetric("Vorgesehene Arbeitstage", summary.plannedWorkdays)}
+      ${renderSummaryMetric("Genutzte Arbeitstage", summary.usedWorkdays)}
+      ${renderSummaryMetric("Nutzungsquote", `${summary.usageRate} %`)}
     </div>
 
-    <p class="summary-rule">Erreichungsquote: vollständig erreichte Ziele / alle abgeschlossenen Ziele × 100. Geplante Ziele zählen zur Gesamtzahl und zu genutzten Tagen, aber nicht zur Erreichungsquote.</p>
+    <p class="summary-rule">Erreichungsquote: vollständig erreichte Ziele / alle abgeschlossenen Ziele × 100. Nutzungsquote: genutzte Arbeitstage / vorgesehene Arbeitstage (Montag bis Freitag) × 100. Wochenenden zählen nicht als vorgesehene Arbeitstage.</p>
   `;
 }
 
@@ -692,6 +772,7 @@ summaryDateInput.addEventListener("change", async () => {
 summaryWeekInput.addEventListener("change", loadWeeklySummary);
 pilotStartDateInput.addEventListener("change", loadPilotSummary);
 pilotEndDateInput.addEventListener("change", loadPilotSummary);
+pilotReviewForm.addEventListener("submit", savePilotReview);
 historyReloadButton.addEventListener("click", loadHistory);
 
 setDefaultDateValues();

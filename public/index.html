@@ -138,6 +138,47 @@
       </div>
 
       <div id="pilot-summary" class="pilot-summary"></div>
+
+      <form id="pilot-review-form" class="pilot-review-form">
+        <div class="section-heading pilot-review-heading">
+          <div>
+            <p class="eyebrow">PILOTABSCHLUSS</p>
+            <h3>Erprobungszeitraum bewerten</h3>
+          </div>
+        </div>
+
+        <div id="pilot-review-message" class="message" hidden></div>
+
+        <div class="grid two-columns">
+          <label>
+            <span>Tagesstruktur verbessert?</span>
+            <select id="pilot-structure-rating" required>
+              <option value="">Bitte auswählen</option>
+              <option value="yes">Ja</option>
+              <option value="partly">Teilweise</option>
+              <option value="no">Nein</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Nachvollziehbarkeit verbessert?</span>
+            <select id="pilot-traceability-rating" required>
+              <option value="">Bitte auswählen</option>
+              <option value="yes">Ja</option>
+              <option value="partly">Teilweise</option>
+              <option value="no">Nein</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          <span>Kurzes Pilot-Fazit</span>
+          <textarea id="pilot-conclusion" rows="4" required></textarea>
+        </label>
+
+        <button type="submit">Pilotabschluss speichern</button>
+        <p id="pilot-review-saved" class="pilot-review-saved" hidden></p>
+      </form>
     </section>
 
     <section class="panel">

@@ -8,6 +8,7 @@ const PORT = process.env.PORT || 3000;
 
 const dataDirectory = path.join(__dirname, "data");
 const dataFile = path.join(dataDirectory, "goals.json");
+const pilotReviewsFile = path.join(dataDirectory, "pilot-reviews.json");
 const publicDirectory = path.join(__dirname, "public");
 
 const completionStatuses = new Set([
@@ -60,6 +61,34 @@ async function writeGoals(goals) {
   await fs.rename(temporaryFile, dataFile);
 }
 
+async function readPilotReviews() {
+  await fs.mkdir(dataDirectory, { recursive: true });
+
+  try {
+    await fs.access(pilotReviewsFile);
+  } catch {
+    return [];
+  }
+
+  const raw = await fs.readFile(pilotReviewsFile, "utf8");
+  const reviews = JSON.parse(raw);
+
+  if (!Array.isArray(reviews)) {
+    throw new Error("Invalid pilot-reviews.json: Root value must be an array.");
+  }
+
+  return reviews;
+}
+
+async function writePilotReviews(reviews) {
+  await fs.mkdir(dataDirectory, { recursive: true });
+  const serialized = `${JSON.stringify(reviews, null, 2)}\n`;
+  const temporaryFile = `${pilotReviewsFile}.tmp`;
+
+  await fs.writeFile(temporaryFile, serialized, "utf8");
+  await fs.rename(temporaryFile, pilotReviewsFile);
+}
+
 function validateCompletionPayload(body) {
   if (!completionStatuses.has(body.status)) {
     return "Invalid completion status.";
@@ -77,6 +106,7 @@ const { calculateHistory } = require("./lib/history");
 const { filterGoalsByDate, isValidDateValue } = require("./lib/goals");
 const { validateGoalPayload } = require("./lib/validation");
 const { calculatePilotSummary } = require("./lib/pilot");
+const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-review");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -144,6 +174,58 @@ app.get("/api/pilot-summary", async (req, res, next) => {
 
     const goals = await readGoals();
     res.json({ summary: calculatePilotSummary(goals, startDate, endDate) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/pilot-review", async (req, res, next) => {
+  try {
+    const startDate = typeof req.query.startDate === "string" ? req.query.startDate.trim() : "";
+    const endDate = typeof req.query.endDate === "string" ? req.query.endDate.trim() : "";
+
+    if (!isValidDateValue(startDate) || !isValidDateValue(endDate) || startDate > endDate) {
+      return res.status(400).json({ error: "A valid pilot date range is required." });
+    }
+
+    const reviews = await readPilotReviews();
+    const review = reviews.find((item) => item.startDate === startDate && item.endDate === endDate) || null;
+    res.json({ review });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/pilot-review", async (req, res, next) => {
+  try {
+    const startDate = typeof req.body.startDate === "string" ? req.body.startDate.trim() : "";
+    const endDate = typeof req.body.endDate === "string" ? req.body.endDate.trim() : "";
+
+    if (!isValidDateValue(startDate) || !isValidDateValue(endDate) || startDate > endDate) {
+      return res.status(400).json({ error: "A valid pilot date range is required." });
+    }
+
+    const validation = validatePilotReviewPayload(req.body);
+    if (!validation.isValid) {
+      return res.status(400).json({
+        error: "Bitte den Pilotabschluss vollständig ausfüllen.",
+        fieldErrors: validation.fieldErrors
+      });
+    }
+
+    const reviews = await readPilotReviews();
+    const now = new Date().toISOString();
+    const existing = reviews.find((item) => item.startDate === startDate && item.endDate === endDate);
+    const review = {
+      startDate,
+      endDate,
+      ...validation.value,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now
+    };
+
+    await writePilotReviews(upsertPilotReview(reviews, review));
+    res.json({ review });
   } catch (error) {
     next(error);
   }
