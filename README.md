@@ -1,4 +1,4 @@
-# SMART Daily 0.8.0
+# SMART Daily 0.9.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -24,6 +24,16 @@ Software-related daily goals are intended to be defined together with concrete a
 - Empty values and whitespace-only values are rejected
 - Validation errors are shown directly in the form
 - Existing valid input remains available after a validation error
+
+### Acceptance tests per goal
+
+Version 0.9.0 allows optional acceptance tests to be defined before implementation. Each test stores:
+
+- initial state (`Ausgangszustand`)
+- action (`Aktion`)
+- expected result (`Erwartetes Ergebnis`)
+
+During goal completion, every stored acceptance test must be rated as passed or failed. A goal with acceptance tests can only be completed as `Erreicht` when all tests passed. `Teilweise erreicht` and `Nicht erreicht` remain available when one or more tests fail. Existing goals without acceptance tests remain compatible. Completed goals show their stored acceptance tests and final results in history.
 
 ### Goal completion
 
@@ -151,7 +161,7 @@ Run the complete automated test suite with:
 npm test
 ```
 
-Version 0.8.0 executes these test groups:
+Version 0.9.0 executes these test groups:
 
 - Daily summary tests
 - Weekly summary tests
@@ -160,8 +170,9 @@ Version 0.8.0 executes these test groups:
 - Goal validation tests
 - Pilot summary tests
 - Pilot review tests
+- Acceptance tests
 
-A successful run reports `PASS` for all seven groups.
+A successful run reports `PASS` for all eight groups.
 
 ## Local data and persistence
 
@@ -195,7 +206,7 @@ If `pilot-reviews.json` does not exist yet, no copy is required.
 ## Project structure
 
 ```text
-SMART_Daily_0.8.0/
+SMART_Daily_0.9.0/
 |-- lib/
 |   |-- goals.js
 |   |-- history.js
@@ -224,18 +235,18 @@ SMART_Daily_0.8.0/
 
 The `data` directory is created/used locally for persistent user data and its user-state files are not part of the release archive.
 
-## Version 0.8.0
+## Version 0.9.0
 
-Version 0.8.0 extends the pilot evaluation introduced in 0.7.0 with:
+Version 0.9.0 adds acceptance tests directly to SMART goals:
 
-- planned workday calculation
-- used workday calculation
-- usage rate
-- weekend exclusion for planned workdays
-- persistent pilot review
-- daily-structure assessment
-- traceability assessment
-- pilot conclusion
-- automated pilot-review tests
+- optional acceptance-test definition during goal creation
+- multiple tests per goal
+- initial state, action and expected result per test
+- persistent test definitions and final results
+- completion-time pass/fail assessment
+- server-side enforcement that `Erreicht` requires all tests to pass
+- history display of acceptance tests and results
+- backward compatibility for existing goals without acceptance tests
+- automated acceptance-test logic tests
 
-Existing daily, weekly, history, filtering and validation behavior remains supported.
+Existing daily, weekly, history, pilot, filtering and validation behavior remains supported.

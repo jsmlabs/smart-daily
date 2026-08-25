@@ -18,6 +18,9 @@ const pilotConclusion = document.getElementById("pilot-conclusion");
 const pilotReviewMessage = document.getElementById("pilot-review-message");
 const pilotReviewSaved = document.getElementById("pilot-review-saved");
 const fieldErrorElements = form.querySelectorAll("[data-field-error]");
+const acceptanceTestsEditor = document.getElementById("acceptance-tests-editor");
+const addAcceptanceTestButton = document.getElementById("add-acceptance-test");
+const acceptanceTestsError = document.getElementById("acceptance-tests-error");
 
 const goalFieldLabels = {
   date: "Datum",
@@ -75,6 +78,68 @@ function validateGoalForm() {
 function applyServerFieldErrors(fieldErrors = {}) {
   clearValidationErrors();
   Object.entries(fieldErrors).forEach(([field, text]) => setFieldError(field, text));
+}
+
+function addAcceptanceTestEditor(values = {}) {
+  const row = document.createElement("div");
+  row.className = "acceptance-test-editor";
+  row.innerHTML = `
+    <div class="acceptance-test-editor-heading">
+      <strong>Acceptance Test</strong>
+      <button type="button" class="text-button" data-remove-acceptance-test>Entfernen</button>
+    </div>
+    <div class="grid three-columns">
+      <label><span>Ausgangszustand</span><textarea data-acceptance-field="initialState" rows="3"></textarea></label>
+      <label><span>Aktion</span><textarea data-acceptance-field="action" rows="3"></textarea></label>
+      <label><span>Erwartetes Ergebnis</span><textarea data-acceptance-field="expectedResult" rows="3"></textarea></label>
+    </div>
+  `;
+  row.querySelector('[data-acceptance-field="initialState"]').value = values.initialState || "";
+  row.querySelector('[data-acceptance-field="action"]').value = values.action || "";
+  row.querySelector('[data-acceptance-field="expectedResult"]').value = values.expectedResult || "";
+  row.querySelector("[data-remove-acceptance-test]").addEventListener("click", () => row.remove());
+  acceptanceTestsEditor.appendChild(row);
+}
+
+function collectAcceptanceTests() {
+  acceptanceTestsError.hidden = true;
+  const tests = [...acceptanceTestsEditor.querySelectorAll(".acceptance-test-editor")].map((row) => ({
+    initialState: row.querySelector('[data-acceptance-field="initialState"]').value.trim(),
+    action: row.querySelector('[data-acceptance-field="action"]').value.trim(),
+    expectedResult: row.querySelector('[data-acceptance-field="expectedResult"]').value.trim()
+  }));
+
+  if (tests.some((test) => !test.initialState || !test.action || !test.expectedResult)) {
+    acceptanceTestsError.textContent = "Jeder Acceptance Test benötigt Ausgangszustand, Aktion und erwartetes Ergebnis.";
+    acceptanceTestsError.hidden = false;
+    return null;
+  }
+
+  return tests;
+}
+
+function renderAcceptanceTests(goal, mode = "display") {
+  const tests = Array.isArray(goal.acceptanceTests) ? goal.acceptanceTests : [];
+  if (!tests.length) return "";
+
+  return `
+    <section class="acceptance-tests-block">
+      <h4>Acceptance Tests</h4>
+      <div class="acceptance-test-list">
+        ${tests.map((test, index) => `
+          <article class="acceptance-test-item">
+            <div class="acceptance-test-title">
+              <strong>Test ${index + 1}</strong>
+              ${mode === "history" && test.result ? `<span class="test-result test-result-${escapeHtml(test.result)}">${test.result === "passed" ? "Bestanden" : "Nicht bestanden"}</span>` : ""}
+            </div>
+            <p><strong>Ausgangszustand:</strong> ${escapeHtml(test.initialState)}</p>
+            <p><strong>Aktion:</strong> ${escapeHtml(test.action)}</p>
+            <p><strong>Erwartetes Ergebnis:</strong> ${escapeHtml(test.expectedResult)}</p>
+          </article>
+        `).join("")}
+      </div>
+    </section>
+  `;
 }
 
 const statusLabels = {
@@ -327,6 +392,12 @@ async function createGoal(event) {
     return;
   }
 
+  const acceptanceTests = collectAcceptanceTests();
+  if (acceptanceTests === null) {
+    showMessage("Bitte Acceptance Tests vollständig ausfüllen.", "error");
+    return;
+  }
+
   const formData = new FormData(form);
 
   const payload = {
@@ -336,7 +407,8 @@ async function createGoal(event) {
     measurable: formData.get("measurable").trim(),
     attractive: formData.get("attractive").trim(),
     realistic: formData.get("realistic").trim(),
-    terminated: formData.get("terminated").trim()
+    terminated: formData.get("terminated").trim(),
+    acceptanceTests
   };
 
   try {
@@ -351,6 +423,7 @@ async function createGoal(event) {
     summaryDateInput.value = payload.date;
     summaryWeekInput.value = getIsoWeekValue(payload.date);
     form.reset();
+    acceptanceTestsEditor.innerHTML = "";
     clearValidationErrors();
     setDefaultDateValues();
     showMessage("Tagesziel wurde gespeichert.");
@@ -363,7 +436,7 @@ async function createGoal(event) {
   }
 }
 
-async function completeGoal(goalId, status, reflection, controls, goalDate) {
+async function completeGoal(goalId, status, reflection, testResults, controls, goalDate) {
   controls.forEach((control) => {
     control.disabled = true;
   });
@@ -375,7 +448,7 @@ async function completeGoal(goalId, status, reflection, controls, goalDate) {
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ status, reflection })
+      body: JSON.stringify({ status, reflection, testResults })
     });
 
     summaryDateInput.value = goalDate;
@@ -564,6 +637,8 @@ function renderHistoryGoal(goal) {
         ${renderField("T", "Terminiert", formatDateTime(goal.terminated))}
       </dl>
 
+      ${renderAcceptanceTests(goal, "history")}
+
       <div class="history-result">
         ${reflection}
         ${completedAt}
@@ -604,6 +679,8 @@ function renderGoals(goals, date) {
         ${renderField("T", "Terminiert", formatDateTime(goal.terminated))}
       </dl>
 
+      ${renderAcceptanceTests(goal, goal.status === "planned" ? "display" : "history")}
+
       ${goal.status === "planned" ? renderCompletionControls(goal) : renderCompletionResult(goal)}
     </article>
   `).join("");
@@ -615,6 +692,22 @@ function renderCompletionControls(goal) {
   return `
     <section class="completion-panel" data-completion-panel="${escapeHtml(goal.id)}" data-goal-date="${escapeHtml(goal.date)}">
       <h4>Tagesziel abschliessen</h4>
+
+      ${Array.isArray(goal.acceptanceTests) && goal.acceptanceTests.length ? `
+        <div class="acceptance-results" data-acceptance-results>
+          <p class="summary-rule">Bewerte alle Acceptance Tests vor dem Abschluss.</p>
+          ${goal.acceptanceTests.map((test, index) => `
+            <label class="acceptance-result-row">
+              <span>Test ${index + 1}</span>
+              <select data-test-result="${escapeHtml(test.id)}">
+                <option value="">Bitte auswählen</option>
+                <option value="passed">Bestanden</option>
+                <option value="failed">Nicht bestanden</option>
+              </select>
+            </label>
+          `).join("")}
+        </div>
+      ` : ""}
 
       <label>
         <span>Ergebnis</span>
@@ -674,6 +767,7 @@ function bindCompletionControls() {
     const reflectionField = panel.querySelector(`[data-reflection-field="${goalId}"]`);
     const reflectionInput = panel.querySelector(`[data-reflection="${goalId}"]`);
     const completeButton = panel.querySelector(`[data-complete-goal="${goalId}"]`);
+    const testResultSelects = [...panel.querySelectorAll("[data-test-result]")];
 
     statusSelect.addEventListener("change", () => {
       const needsReflection = statusSelect.value === "partially_completed" || statusSelect.value === "not_completed";
@@ -692,11 +786,18 @@ function bindCompletionControls() {
         return;
       }
 
+      const testResults = testResultSelects.map((select) => ({ id: select.dataset.testResult, result: select.value }));
+      if (testResults.some((item) => !item.result)) {
+        showMessage("Bitte alle Acceptance Tests bewerten.", "error");
+        return;
+      }
+
       completeGoal(
         goalId,
         status,
         reflectionInput.value.trim(),
-        [statusSelect, reflectionInput, completeButton],
+        testResults,
+        [statusSelect, reflectionInput, completeButton, ...testResultSelects],
         goalDate
       );
     });
@@ -751,6 +852,7 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+addAcceptanceTestButton.addEventListener("click", () => addAcceptanceTestEditor());
 form.addEventListener("submit", createGoal);
 form.addEventListener("input", (event) => {
   const field = event.target?.name;

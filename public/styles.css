@@ -548,3 +548,76 @@ button {
   font-size: 0.85rem;
   color: #5a616b;
 }
+
+
+.acceptance-definition,
+.acceptance-tests-block,
+.acceptance-results {
+  display: grid;
+  gap: 14px;
+}
+
+.acceptance-definition {
+  padding: 18px;
+  border: 1px solid #e7e9ed;
+  border-radius: 12px;
+}
+
+.acceptance-heading,
+.acceptance-test-editor-heading,
+.acceptance-test-title,
+.acceptance-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.acceptance-heading p,
+.acceptance-test-item p {
+  margin: 4px 0 0;
+}
+
+.acceptance-tests-editor,
+.acceptance-test-list {
+  display: grid;
+  gap: 12px;
+}
+
+.acceptance-test-editor,
+.acceptance-test-item {
+  padding: 14px;
+  border: 1px solid #e7e9ed;
+  border-radius: 10px;
+  background: #fafbfc;
+}
+
+.grid.three-columns {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.text-button {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #5a616b;
+}
+
+.acceptance-result-row select {
+  max-width: 220px;
+}
+
+.test-result {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.test-result-passed { color: #18794e; }
+.test-result-failed { color: #b42318; }
+
+@media (max-width: 760px) {
+  .grid.three-columns {
+    grid-template-columns: 1fr;
+  }
+}

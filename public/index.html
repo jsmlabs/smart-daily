@@ -69,6 +69,18 @@
           <span id="realistic-error" class="field-error" data-field-error="realistic" hidden></span>
         </label>
 
+        <section class="acceptance-definition">
+          <div class="acceptance-heading">
+            <div>
+              <span>Acceptance Tests (optional)</span>
+              <p>Für Softwareziele vor der Umsetzung definieren: Ausgangszustand → Aktion → erwartetes Ergebnis.</p>
+            </div>
+            <button id="add-acceptance-test" class="secondary-button" type="button">Test hinzufügen</button>
+          </div>
+          <div id="acceptance-tests-editor" class="acceptance-tests-editor"></div>
+          <p id="acceptance-tests-error" class="field-error" hidden></p>
+        </section>
+
         <button type="submit">Ziel speichern</button>
       </form>
     </section>

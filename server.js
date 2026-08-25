@@ -107,6 +107,7 @@ const { filterGoalsByDate, isValidDateValue } = require("./lib/goals");
 const { validateGoalPayload } = require("./lib/validation");
 const { calculatePilotSummary } = require("./lib/pilot");
 const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-review");
+const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTestsPassed } = require("./lib/acceptance-tests");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -251,6 +252,13 @@ app.post("/api/goals", async (req, res, next) => {
       });
     }
 
+    const acceptanceTests = normalizeAcceptanceTests(req.body.acceptanceTests);
+    if (acceptanceTests === null) {
+      return res.status(400).json({
+        error: "Acceptance Tests müssen vollständig ausgefüllt sein."
+      });
+    }
+
     const goals = await readGoals();
 
     if (goals.filter((goal) => goal.date === req.body.date).length >= 3) {
@@ -270,6 +278,11 @@ app.post("/api/goals", async (req, res, next) => {
       attractive: req.body.attractive.trim(),
       realistic: req.body.realistic.trim(),
       terminated: req.body.terminated.trim(),
+      acceptanceTests: acceptanceTests.map((test) => ({
+        id: crypto.randomUUID(),
+        ...test,
+        result: null
+      })),
       status: "planned",
       reflection: null,
       completedAt: null,
@@ -309,10 +322,31 @@ app.post("/api/goals/:id/complete", async (req, res, next) => {
       });
     }
 
+    const acceptanceTests = Array.isArray(goal.acceptanceTests) ? goal.acceptanceTests : [];
+    const testValidation = validateAcceptanceTestResults(acceptanceTests, req.body.testResults);
+
+    if (!testValidation.isValid) {
+      return res.status(400).json({ error: testValidation.error });
+    }
+
+    if (req.body.status === "completed" && !allAcceptanceTestsPassed(testValidation.results)) {
+      return res.status(400).json({
+        error: "Ein Ziel mit fehlgeschlagenen Acceptance Tests kann nicht als erreicht abgeschlossen werden."
+      });
+    }
+
     const now = new Date().toISOString();
     const reflection = typeof req.body.reflection === "string"
       ? req.body.reflection.trim()
       : "";
+
+    if (acceptanceTests.length > 0) {
+      const resultById = new Map(testValidation.results.map((item) => [item.id, item.result]));
+      goal.acceptanceTests = acceptanceTests.map((test) => ({
+        ...test,
+        result: resultById.get(test.id)
+      }));
+    }
 
     goal.status = req.body.status;
     goal.reflection = req.body.status === "completed" ? null : (reflection || null);
