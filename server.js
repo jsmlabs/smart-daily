@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 3000;
 const dataDirectory = path.join(__dirname, "data");
 const dataFile = path.join(dataDirectory, "goals.json");
 const pilotReviewsFile = path.join(dataDirectory, "pilot-reviews.json");
+const dayClosuresFile = path.join(dataDirectory, "day-closures.json");
 const publicDirectory = path.join(__dirname, "public");
 
 const completionStatuses = new Set([
@@ -89,6 +90,34 @@ async function writePilotReviews(reviews) {
   await fs.rename(temporaryFile, pilotReviewsFile);
 }
 
+async function readDayClosures() {
+  await fs.mkdir(dataDirectory, { recursive: true });
+
+  try {
+    await fs.access(dayClosuresFile);
+  } catch {
+    return [];
+  }
+
+  const raw = await fs.readFile(dayClosuresFile, "utf8");
+  const closures = JSON.parse(raw);
+
+  if (!Array.isArray(closures)) {
+    throw new Error("Invalid day-closures.json: Root value must be an array.");
+  }
+
+  return closures;
+}
+
+async function writeDayClosures(closures) {
+  await fs.mkdir(dataDirectory, { recursive: true });
+  const serialized = `${JSON.stringify(closures, null, 2)}\n`;
+  const temporaryFile = `${dayClosuresFile}.tmp`;
+
+  await fs.writeFile(temporaryFile, serialized, "utf8");
+  await fs.rename(temporaryFile, dayClosuresFile);
+}
+
 function validateCompletionPayload(body) {
   if (!completionStatuses.has(body.status)) {
     return "Invalid completion status.";
@@ -108,6 +137,7 @@ const { validateGoalPayload } = require("./lib/validation");
 const { calculatePilotSummary } = require("./lib/pilot");
 const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-review");
 const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTestsPassed } = require("./lib/acceptance-tests");
+const { calculateDayClosureState, createDayClosure } = require("./lib/day-closure");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -232,6 +262,54 @@ app.post("/api/pilot-review", async (req, res, next) => {
   }
 });
 
+app.get("/api/day-closure", async (req, res, next) => {
+  try {
+    const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
+
+    if (!isValidDateValue(date)) {
+      return res.status(400).json({ error: "Query parameter 'date' must contain a valid date." });
+    }
+
+    const [goals, closures] = await Promise.all([readGoals(), readDayClosures()]);
+    res.json({ dayClosure: calculateDayClosureState(goals, closures, date) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/day-closure", async (req, res, next) => {
+  try {
+    const date = typeof req.body.date === "string" ? req.body.date.trim() : "";
+
+    if (!isValidDateValue(date)) {
+      return res.status(400).json({ error: "Field 'date' must contain a valid date." });
+    }
+
+    const [goals, closures] = await Promise.all([readGoals(), readDayClosures()]);
+    const current = calculateDayClosureState(goals, closures, date);
+
+    if (current.isClosed) {
+      return res.status(409).json({ error: "Dieser Tag wurde bereits abgeschlossen." });
+    }
+
+    if (current.total === 0) {
+      return res.status(400).json({ error: "Ein Tag ohne Ziele kann nicht abgeschlossen werden." });
+    }
+
+    if (current.planned > 0) {
+      return res.status(409).json({ error: "Alle geplanten Ziele müssen vor dem Tagesabschluss bewertet werden." });
+    }
+
+    const closure = createDayClosure(date);
+    closures.push(closure);
+    await writeDayClosures(closures);
+
+    res.status(201).json({ dayClosure: calculateDayClosureState(goals, closures, date) });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/history", async (req, res, next) => {
   try {
     const goals = await readGoals();
@@ -259,7 +337,13 @@ app.post("/api/goals", async (req, res, next) => {
       });
     }
 
-    const goals = await readGoals();
+    const [goals, closures] = await Promise.all([readGoals(), readDayClosures()]);
+
+    if (closures.some((closure) => closure.date === req.body.date.trim())) {
+      return res.status(409).json({
+        error: "Für einen bereits abgeschlossenen Tag können keine neuen Ziele angelegt werden."
+      });
+    }
 
     if (goals.filter((goal) => goal.date === req.body.date).length >= 3) {
       return res.status(400).json({

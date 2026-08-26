@@ -1,4 +1,4 @@
-# SMART Daily 0.9.0
+# SMART Daily 0.10.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -27,7 +27,7 @@ Software-related daily goals are intended to be defined together with concrete a
 
 ### Acceptance tests per goal
 
-Version 0.9.0 allows optional acceptance tests to be defined before implementation. Each test stores:
+Version 0.10.0 allows optional acceptance tests to be defined before implementation. Each test stores:
 
 - initial state (`Ausgangszustand`)
 - action (`Aktion`)
@@ -62,6 +62,21 @@ Weighting:
 - Teilweise erreicht = 50 %
 - Nicht erreicht = 0 %
 - Geplant is excluded from the completion-rate calculation
+
+### Day closure
+
+A selected workday has its own persistent closing state:
+
+- all goals for the selected day are summarized
+- reached, partially reached, not reached and planned goals are counted
+- a day with no goals cannot be closed
+- a day with at least one planned goal cannot be closed
+- once all goals are evaluated, the day can be closed
+- the closing timestamp is stored persistently
+- an already closed day cannot be closed a second time
+- new goals cannot be added to a closed day
+
+The day closure does not change any existing goal status.
 
 ### Weekly evaluation
 
@@ -161,7 +176,7 @@ Run the complete automated test suite with:
 npm test
 ```
 
-Version 0.9.0 executes these test groups:
+Version 0.10.0 executes these test groups:
 
 - Daily summary tests
 - Weekly summary tests
@@ -171,8 +186,9 @@ Version 0.9.0 executes these test groups:
 - Pilot summary tests
 - Pilot review tests
 - Acceptance tests
+- Day closure tests
 
-A successful run reports `PASS` for all eight groups.
+A successful run reports `PASS` for all nine groups.
 
 ## Local data and persistence
 
@@ -183,6 +199,7 @@ Current persistent files:
 ```text
 data/goals.json
 data/pilot-reviews.json
+data/day-closures.json
 ```
 
 These files are intentionally excluded from Git and from release ZIP files because they contain local user state.
@@ -199,15 +216,20 @@ old-version/data/goals.json
 
 old-version/data/pilot-reviews.json
 -> new-version/data/pilot-reviews.json
+
+old-version/data/day-closures.json
+-> new-version/data/day-closures.json
 ```
 
-If `pilot-reviews.json` does not exist yet, no copy is required.
+If `pilot-reviews.json` or `day-closures.json` does not exist yet, no copy is required. The application creates them when needed.
 
 ## Project structure
 
 ```text
-SMART_Daily_0.9.0/
+SMART_Daily_0.10.0/
 |-- lib/
+|   |-- acceptance-tests.js
+|   |-- day-closure.js
 |   |-- goals.js
 |   |-- history.js
 |   |-- pilot.js
@@ -219,7 +241,9 @@ SMART_Daily_0.9.0/
 |   |-- index.html
 |   `-- styles.css
 |-- tests/
+|   |-- acceptance-tests.test.js
 |   |-- daily-summary.test.js
+|   |-- day-closure.test.js
 |   |-- goals-api.test.js
 |   |-- history.test.js
 |   |-- pilot-review.test.js
@@ -235,18 +259,17 @@ SMART_Daily_0.9.0/
 
 The `data` directory is created/used locally for persistent user data and its user-state files are not part of the release archive.
 
-## Version 0.9.0
+## Version 0.10.0
 
-Version 0.9.0 adds acceptance tests directly to SMART goals:
+Version 0.10.0 adds a persistent workday closure workflow:
 
-- optional acceptance-test definition during goal creation
-- multiple tests per goal
-- initial state, action and expected result per test
-- persistent test definitions and final results
-- completion-time pass/fail assessment
-- server-side enforcement that `Erreicht` requires all tests to pass
-- history display of acceptance tests and results
-- backward compatibility for existing goals without acceptance tests
-- automated acceptance-test logic tests
+- dedicated day-closure area
+- status counts for the selected day
+- blocking while goals remain planned
+- blocking empty-day closure
+- persistent closing timestamp
+- duplicate-closing prevention
+- protection against adding new goals to a closed day
+- automated day-closure tests
 
-Existing daily, weekly, history, pilot, filtering and validation behavior remains supported.
+Existing daily, weekly, history, pilot, validation and acceptance-test behavior remains supported.

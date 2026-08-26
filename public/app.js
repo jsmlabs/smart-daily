@@ -4,6 +4,7 @@ const message = document.getElementById("message");
 const reloadButton = document.getElementById("reload-button");
 const summaryDateInput = document.getElementById("summary-date");
 const dailySummaryContainer = document.getElementById("daily-summary");
+const dayClosureContainer = document.getElementById("day-closure");
 const summaryWeekInput = document.getElementById("summary-week");
 const weeklySummaryContainer = document.getElementById("weekly-summary");
 const historyContainer = document.getElementById("history");
@@ -260,6 +261,99 @@ async function loadDailySummary() {
   }
 }
 
+async function loadDayClosure() {
+  const date = summaryDateInput.value;
+
+  if (!date) {
+    dayClosureContainer.innerHTML = '<p class="empty">Bitte einen Tag auswählen.</p>';
+    return;
+  }
+
+  dayClosureContainer.innerHTML = '<p class="empty">Tagesabschluss wird geladen...</p>';
+
+  try {
+    const { dayClosure } = await apiRequest(`/api/day-closure?date=${encodeURIComponent(date)}`);
+    renderDayClosure(dayClosure);
+  } catch (error) {
+    dayClosureContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function closeDay(date, button) {
+  button.disabled = true;
+  hideMessage();
+
+  try {
+    const { dayClosure } = await apiRequest("/api/day-closure", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date })
+    });
+
+    showMessage("Arbeitstag wurde abgeschlossen.");
+    renderDayClosure(dayClosure);
+    await Promise.all([loadGoals(), loadDailySummary(), loadWeeklySummary(), loadHistory(), loadPilotSummary()]);
+  } catch (error) {
+    showMessage(error.message, "error");
+    button.disabled = false;
+  }
+}
+
+function renderDayClosure(dayClosure) {
+  const metrics = `
+    <div class="summary-grid">
+      ${renderSummaryMetric("Ziele", dayClosure.total)}
+      ${renderSummaryMetric("Geplant", dayClosure.planned)}
+      ${renderSummaryMetric("Erreicht", dayClosure.completed)}
+      ${renderSummaryMetric("Teilweise erreicht", dayClosure.partiallyCompleted)}
+      ${renderSummaryMetric("Nicht erreicht", dayClosure.notCompleted)}
+    </div>
+  `;
+
+  if (dayClosure.isClosed) {
+    dayClosureContainer.innerHTML = `
+      <div class="day-closure-state day-closure-closed">
+        <div>
+          <p class="summary-label">${escapeHtml(formatDate(dayClosure.date))}</p>
+          <strong>Tag abgeschlossen</strong>
+          <p>Abgeschlossen am ${escapeHtml(formatDateTime(dayClosure.closedAt))}</p>
+        </div>
+        <span class="status-badge status-completed">Abgeschlossen</span>
+      </div>
+      ${metrics}
+      <p class="locked-note">Dieser Tagesabschluss ist gespeichert und kann nicht erneut angelegt werden.</p>
+    `;
+    return;
+  }
+
+  let note = "Alle Ziele sind bewertet. Der Arbeitstag kann abgeschlossen werden.";
+  let noteClass = "day-closure-ready";
+  if (dayClosure.total === 0) {
+    note = "Für diesen Tag sind keine Ziele vorhanden. Ein leerer Tag kann nicht abgeschlossen werden.";
+    noteClass = "day-closure-blocked";
+  } else if (dayClosure.planned > 0) {
+    note = `${dayClosure.planned} Ziel(e) sind noch geplant. Bewerte alle Ziele vor dem Tagesabschluss.`;
+    noteClass = "day-closure-blocked";
+  }
+
+  dayClosureContainer.innerHTML = `
+    <div class="day-closure-state ${noteClass}">
+      <div>
+        <p class="summary-label">${escapeHtml(formatDate(dayClosure.date))}</p>
+        <strong>${dayClosure.canClose ? "Bereit zum Tagesabschluss" : "Tagesabschluss noch nicht möglich"}</strong>
+        <p>${escapeHtml(note)}</p>
+      </div>
+    </div>
+    ${metrics}
+    <button type="button" data-close-day ${dayClosure.canClose ? "" : "disabled"}>Arbeitstag abschliessen</button>
+  `;
+
+  const button = dayClosureContainer.querySelector("[data-close-day]");
+  if (button && dayClosure.canClose) {
+    button.addEventListener("click", () => closeDay(dayClosure.date, button));
+  }
+}
+
 async function loadWeeklySummary() {
   const week = summaryWeekInput.value;
 
@@ -380,7 +474,7 @@ async function loadHistory() {
 }
 
 async function refreshData() {
-  await Promise.all([loadGoals(), loadDailySummary(), loadWeeklySummary(), loadPilotSummary(), loadHistory()]);
+  await Promise.all([loadGoals(), loadDailySummary(), loadDayClosure(), loadWeeklySummary(), loadPilotSummary(), loadHistory()]);
 }
 
 async function createGoal(event) {
@@ -869,7 +963,7 @@ form.addEventListener("input", (event) => {
 });
 reloadButton.addEventListener("click", refreshData);
 summaryDateInput.addEventListener("change", async () => {
-  await Promise.all([loadDailySummary(), loadGoals()]);
+  await Promise.all([loadDailySummary(), loadGoals(), loadDayClosure()]);
 });
 summaryWeekInput.addEventListener("change", loadWeeklySummary);
 pilotStartDateInput.addEventListener("change", loadPilotSummary);

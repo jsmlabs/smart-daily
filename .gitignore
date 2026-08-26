@@ -1,6 +1,7 @@
 node_modules/
 data/goals.json
 data/pilot-reviews.json
+data/day-closures.json
 .env
 .DS_Store
 Thumbs.db

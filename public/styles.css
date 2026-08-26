@@ -621,3 +621,38 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+.day-closure {
+  display: grid;
+  gap: 16px;
+}
+
+.day-closure-state {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid #e7e9ed;
+  border-radius: 12px;
+  background: #fafbfc;
+}
+
+.day-closure-state p {
+  margin: 4px 0 0;
+}
+
+.day-closure-ready {
+  border-color: #b7dfc8;
+  background: #f4fbf7;
+}
+
+.day-closure-blocked {
+  border-color: #ead7a1;
+  background: #fffaf0;
+}
+
+.day-closure-closed {
+  border-color: #b7dfc8;
+  background: #f4fbf7;
+}
