@@ -138,6 +138,7 @@ const { calculatePilotSummary } = require("./lib/pilot");
 const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-review");
 const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTestsPassed } = require("./lib/acceptance-tests");
 const { calculateDayClosureState, createDayClosure } = require("./lib/day-closure");
+const { validatePlanningQualityPayload } = require("./lib/planning-quality");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -370,6 +371,9 @@ app.post("/api/goals", async (req, res, next) => {
       status: "planned",
       reflection: null,
       completedAt: null,
+      planningQuality: null,
+      planningQualityReason: null,
+      planningQualityRatedAt: null,
       createdAt: now,
       updatedAt: now
     };
@@ -439,6 +443,42 @@ app.post("/api/goals/:id/complete", async (req, res, next) => {
 
     await writeGoals(goals);
 
+    res.json({ goal });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/goals/:id/planning-quality", async (req, res, next) => {
+  try {
+    const validation = validatePlanningQualityPayload(req.body);
+
+    if (!validation.isValid) {
+      return res.status(400).json({ error: validation.error });
+    }
+
+    const goals = await readGoals();
+    const goal = goals.find((item) => item.id === req.params.id);
+
+    if (!goal) {
+      return res.status(404).json({ error: "Goal not found." });
+    }
+
+    if (goal.status === "planned") {
+      return res.status(409).json({ error: "Die Planungsqualität kann erst nach Abschluss des Ziels bewertet werden." });
+    }
+
+    if (goal.planningQuality) {
+      return res.status(409).json({ error: "Die Planungsqualität wurde bereits bewertet und kann nicht mehr verändert werden." });
+    }
+
+    const now = new Date().toISOString();
+    goal.planningQuality = validation.value.planningQuality;
+    goal.planningQualityReason = validation.value.planningQualityReason;
+    goal.planningQualityRatedAt = now;
+    goal.updatedAt = now;
+
+    await writeGoals(goals);
     res.json({ goal });
   } catch (error) {
     next(error);

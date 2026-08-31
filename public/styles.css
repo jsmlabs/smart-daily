@@ -656,3 +656,18 @@ button {
   border-color: #b7dfc8;
   background: #f4fbf7;
 }
+
+
+.planning-quality-panel {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #e7e9ed;
+  border-radius: 12px;
+  background: #fafbfc;
+}
+
+.planning-quality-panel h4 {
+  margin: 0;
+}

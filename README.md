@@ -1,4 +1,4 @@
-# SMART Daily 0.10.0
+# SMART Daily 0.11.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -27,7 +27,7 @@ Software-related daily goals are intended to be defined together with concrete a
 
 ### Acceptance tests per goal
 
-Version 0.10.0 allows optional acceptance tests to be defined before implementation. Each test stores:
+Version 0.11.0 allows optional acceptance tests to be defined before implementation. Each test stores:
 
 - initial state (`Ausgangszustand`)
 - action (`Aktion`)
@@ -145,6 +145,18 @@ A pilot period can additionally store a qualitative closing review:
 
 The review is stored per exact start/end date range. Re-saving the same period updates the existing review instead of creating a duplicate.
 
+
+### Planning quality
+
+After a goal has been completed, its original planning can be rated manually as:
+
+- `Gut`
+- `Teilweise passend`
+- `Schlecht`
+
+An optional reason can be stored. The rating is persisted on the goal, shown in the history and cannot be changed after it has been saved. Existing goals without a planning-quality rating remain compatible.
+
+
 ## Requirements
 
 - Node.js
@@ -176,7 +188,7 @@ Run the complete automated test suite with:
 npm test
 ```
 
-Version 0.10.0 executes these test groups:
+Version 0.11.0 executes these test groups:
 
 - Daily summary tests
 - Weekly summary tests
@@ -187,8 +199,9 @@ Version 0.10.0 executes these test groups:
 - Pilot review tests
 - Acceptance tests
 - Day closure tests
+- Planning quality tests
 
-A successful run reports `PASS` for all nine groups.
+A successful run reports `PASS` for all ten groups.
 
 ## Local data and persistence
 
@@ -226,7 +239,7 @@ If `pilot-reviews.json` or `day-closures.json` does not exist yet, no copy is re
 ## Project structure
 
 ```text
-SMART_Daily_0.10.0/
+SMART_Daily_0.11.0/
 |-- lib/
 |   |-- acceptance-tests.js
 |   |-- day-closure.js
@@ -234,6 +247,7 @@ SMART_Daily_0.10.0/
 |   |-- history.js
 |   |-- pilot.js
 |   |-- pilot-review.js
+|   |-- planning-quality.js
 |   |-- summary.js
 |   `-- validation.js
 |-- public/
@@ -248,6 +262,7 @@ SMART_Daily_0.10.0/
 |   |-- history.test.js
 |   |-- pilot-review.test.js
 |   |-- pilot-summary.test.js
+|   |-- planning-quality.test.js
 |   |-- validation.test.js
 |   `-- weekly-summary.test.js
 |-- .gitignore
@@ -261,7 +276,7 @@ The `data` directory is created/used locally for persistent user data and its us
 
 ## Version 0.10.0
 
-Version 0.10.0 adds a persistent workday closure workflow:
+Version 0.10.0 added a persistent workday closure workflow:
 
 - dedicated day-closure area
 - status counts for the selected day
@@ -272,4 +287,17 @@ Version 0.10.0 adds a persistent workday closure workflow:
 - protection against adding new goals to a closed day
 - automated day-closure tests
 
-Existing daily, weekly, history, pilot, validation and acceptance-test behavior remains supported.
+## Version 0.11.0
+
+Version 0.11.0 adds manual planning-quality assessment for completed goals:
+
+- ratings `Gut`, `Teilweise passend` and `Schlecht`
+- optional reason
+- server-side rating validation
+- persistent storage on the completed goal
+- read-only display after saving
+- history display
+- backward compatibility for goals without a planning-quality rating
+- automated planning-quality tests
+
+Existing daily, weekly, history, pilot, validation, acceptance-test and day-closure behavior remains supported.

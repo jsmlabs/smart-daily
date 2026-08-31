@@ -150,6 +150,12 @@ const statusLabels = {
   not_completed: "Nicht erreicht"
 };
 
+const planningQualityLabels = {
+  good: "Gut",
+  partly: "Teilweise passend",
+  poor: "Schlecht"
+};
+
 const weekdayLabels = [
   "Montag",
   "Dienstag",
@@ -710,6 +716,12 @@ function renderHistoryGoal(goal) {
   const completedAt = goal.completedAt
     ? `<div class="history-detail"><strong>Abgeschlossen</strong><p>${escapeHtml(formatDateTime(goal.completedAt))}</p></div>`
     : "";
+  const planningQuality = goal.planningQuality
+    ? `<div class="history-detail"><strong>Planungsqualität</strong><p>${escapeHtml(planningQualityLabels[goal.planningQuality] || goal.planningQuality)}</p></div>`
+    : "";
+  const planningQualityReason = goal.planningQualityReason
+    ? `<div class="history-detail"><strong>Begründung Planungsqualität</strong><p>${escapeHtml(goal.planningQualityReason)}</p></div>`
+    : "";
 
   return `
     <article class="history-card">
@@ -735,6 +747,8 @@ function renderHistoryGoal(goal) {
 
       <div class="history-result">
         ${reflection}
+        ${planningQuality}
+        ${planningQualityReason}
         ${completedAt}
         <p class="locked-note">Historischer Eintrag - nur lesbar.</p>
       </div>
@@ -780,6 +794,7 @@ function renderGoals(goals, date) {
   `).join("");
 
   bindCompletionControls();
+  bindPlanningQualityControls();
 }
 
 function renderCompletionControls(goal) {
@@ -844,11 +859,42 @@ function renderCompletionResult(goal) {
     `
     : "";
 
+  const planningQuality = goal.planningQuality
+    ? `
+      <div class="completion-detail">
+        <strong>Planungsqualität</strong>
+        <p>${escapeHtml(planningQualityLabels[goal.planningQuality] || goal.planningQuality)}</p>
+      </div>
+      ${goal.planningQualityReason ? `<div class="completion-detail"><strong>Begründung</strong><p>${escapeHtml(goal.planningQualityReason)}</p></div>` : ""}
+      ${goal.planningQualityRatedAt ? `<div class="completion-detail"><strong>Bewertet</strong><p>${escapeHtml(formatDateTime(goal.planningQualityRatedAt))}</p></div>` : ""}
+    `
+    : `
+      <section class="planning-quality-panel" data-planning-quality-panel="${escapeHtml(goal.id)}" data-goal-date="${escapeHtml(goal.date)}">
+        <h4>Planungsqualität bewerten</h4>
+        <p class="summary-rule">War das Ziel im Nachhinein realistisch und ausreichend spezifisch geplant?</p>
+        <label>
+          <span>Planungsqualität</span>
+          <select data-planning-quality="${escapeHtml(goal.id)}">
+            <option value="">Bitte auswählen</option>
+            <option value="good">Gut</option>
+            <option value="partly">Teilweise passend</option>
+            <option value="poor">Schlecht</option>
+          </select>
+        </label>
+        <label>
+          <span>Optionale Begründung</span>
+          <textarea data-planning-quality-reason="${escapeHtml(goal.id)}" rows="3"></textarea>
+        </label>
+        <button type="button" data-save-planning-quality="${escapeHtml(goal.id)}" disabled>Bewertung speichern</button>
+      </section>
+    `;
+
   return `
     <section class="completion-result">
       <p class="locked-note">Dieses Ziel ist abgeschlossen und kann nicht mehr verändert werden.</p>
       ${reflection}
       ${completedAt}
+      ${planningQuality}
     </section>
   `;
 }
@@ -894,6 +940,50 @@ function bindCompletionControls() {
         [statusSelect, reflectionInput, completeButton, ...testResultSelects],
         goalDate
       );
+    });
+  });
+}
+
+function bindPlanningQualityControls() {
+  goalsContainer.querySelectorAll("[data-planning-quality-panel]").forEach((panel) => {
+    const goalId = panel.dataset.planningQualityPanel;
+    const goalDate = panel.dataset.goalDate;
+    const qualitySelect = panel.querySelector(`[data-planning-quality="${goalId}"]`);
+    const reasonInput = panel.querySelector(`[data-planning-quality-reason="${goalId}"]`);
+    const saveButton = panel.querySelector(`[data-save-planning-quality="${goalId}"]`);
+
+    qualitySelect.addEventListener("change", () => {
+      saveButton.disabled = qualitySelect.value === "";
+    });
+
+    saveButton.addEventListener("click", async () => {
+      const planningQuality = qualitySelect.value;
+      if (!planningQuality) return;
+
+      qualitySelect.disabled = true;
+      reasonInput.disabled = true;
+      saveButton.disabled = true;
+      hideMessage();
+
+      try {
+        await apiRequest(`/api/goals/${encodeURIComponent(goalId)}/planning-quality`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            planningQuality,
+            planningQualityReason: reasonInput.value.trim()
+          })
+        });
+
+        summaryDateInput.value = goalDate;
+        showMessage("Planungsqualität wurde gespeichert.");
+        await refreshData();
+      } catch (error) {
+        showMessage(error.message, "error");
+        qualitySelect.disabled = false;
+        reasonInput.disabled = false;
+        saveButton.disabled = qualitySelect.value === "";
+      }
     });
   });
 }

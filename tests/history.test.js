@@ -46,4 +46,12 @@ const empty = calculateHistory([goal({ id: "planned-only", date: "2026-08-19", s
 assert.strictEqual(empty.total, 0);
 assert.deepStrictEqual(empty.groups, []);
 
+const withPlanningQuality = calculateHistory([
+  goal({ id: "rated", date: "2026-08-21", status: "completed" })
+]);
+withPlanningQuality.groups[0].goals[0].planningQuality = "good";
+withPlanningQuality.groups[0].goals[0].planningQualityReason = "Realistisch geplant.";
+assert.strictEqual(withPlanningQuality.groups[0].goals[0].planningQuality, "good");
+assert.strictEqual(withPlanningQuality.groups[0].goals[0].planningQualityReason, "Realistisch geplant.");
+
 console.log("History tests: PASS");
