@@ -1,4 +1,4 @@
-# SMART Daily 0.11.0
+# SMART Daily 0.12.1
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -27,7 +27,7 @@ Software-related daily goals are intended to be defined together with concrete a
 
 ### Acceptance tests per goal
 
-Version 0.11.0 allows optional acceptance tests to be defined before implementation. Each test stores:
+SMART Daily supports optional acceptance tests to be defined before implementation. Each test stores:
 
 - initial state (`Ausgangszustand`)
 - action (`Aktion`)
@@ -44,6 +44,24 @@ A planned goal can be completed once as:
 - `Nicht erreicht`
 
 Completed goals are immutable. A reflection can be stored for deviations and the completion timestamp is retained.
+
+### Historical integrity
+
+Version 0.12.0 hardened the read-only historical state of completed goals:
+
+- completed goals cannot be completed a second time
+- direct `PUT`, `PATCH` or `DELETE` attempts against a completed goal are rejected server-side
+- SMART fields, acceptance tests, status, reflection and completion metadata are protected historical fields
+- the planning-quality endpoint only accepts its two intended fields and rejects attempts to smuggle historical field changes in the same request
+- the protection applies to `Erreicht`, `Teilweise erreicht` and `Nicht erreicht` goals
+- historical goals remain fully readable
+- planning quality remains the explicitly allowed post-completion reflection
+
+No new persistence file is introduced.
+
+### Daily workflow order
+
+Version 0.12.1 aligns the main page with the actual end-of-day workflow: the selected day's saved goals are shown before the day-closure panel. This keeps the sequence reviewable as `Tagesfortschritt -> Tagesziele -> Tagesabschluss` without changing any underlying business logic.
 
 ### Daily evaluation
 
@@ -188,7 +206,7 @@ Run the complete automated test suite with:
 npm test
 ```
 
-Version 0.11.0 executes these test groups:
+Version 0.12.0 executes these test groups:
 
 - Daily summary tests
 - Weekly summary tests
@@ -200,8 +218,9 @@ Version 0.11.0 executes these test groups:
 - Acceptance tests
 - Day closure tests
 - Planning quality tests
+- Historical integrity tests
 
-A successful run reports `PASS` for all ten groups.
+A successful run reports `PASS` for all eleven groups.
 
 ## Local data and persistence
 
@@ -239,11 +258,12 @@ If `pilot-reviews.json` or `day-closures.json` does not exist yet, no copy is re
 ## Project structure
 
 ```text
-SMART_Daily_0.11.0/
+SMART_Daily_0.12.0/
 |-- lib/
 |   |-- acceptance-tests.js
 |   |-- day-closure.js
 |   |-- goals.js
+|   |-- historical-integrity.js
 |   |-- history.js
 |   |-- pilot.js
 |   |-- pilot-review.js
@@ -259,6 +279,7 @@ SMART_Daily_0.11.0/
 |   |-- daily-summary.test.js
 |   |-- day-closure.test.js
 |   |-- goals-api.test.js
+|   |-- historical-integrity.test.js
 |   |-- history.test.js
 |   |-- pilot-review.test.js
 |   |-- pilot-summary.test.js
@@ -301,3 +322,15 @@ Version 0.11.0 adds manual planning-quality assessment for completed goals:
 - automated planning-quality tests
 
 Existing daily, weekly, history, pilot, validation, acceptance-test and day-closure behavior remains supported.
+
+## Version 0.12.0
+
+Version 0.12.0 hardens historical immutability for completed goals:
+
+- completed goals are rejected before any second completion attempt is processed
+- direct `PUT`, `PATCH` and `DELETE` requests against completed goals return a clear server-side conflict response
+- protected historical fields are centralized in `lib/historical-integrity.js`
+- post-completion planning-quality requests reject protected or unsupported extra fields
+- planning quality remains the only intended post-completion reflection path
+- no new persistence files or dependencies are introduced
+- automated historical-integrity tests are included

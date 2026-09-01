@@ -139,6 +139,7 @@ const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-r
 const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTestsPassed } = require("./lib/acceptance-tests");
 const { calculateDayClosureState, createDayClosure } = require("./lib/day-closure");
 const { validatePlanningQualityPayload } = require("./lib/planning-quality");
+const { isCompletedGoal, validatePostCompletionMutationPayload } = require("./lib/historical-integrity");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -389,12 +390,6 @@ app.post("/api/goals", async (req, res, next) => {
 
 app.post("/api/goals/:id/complete", async (req, res, next) => {
   try {
-    const validationError = validateCompletionPayload(req.body);
-
-    if (validationError) {
-      return res.status(400).json({ error: validationError });
-    }
-
     const goals = await readGoals();
     const goal = goals.find((item) => item.id === req.params.id);
 
@@ -404,10 +399,16 @@ app.post("/api/goals/:id/complete", async (req, res, next) => {
       });
     }
 
-    if (goal.status !== "planned") {
+    if (isCompletedGoal(goal)) {
       return res.status(409).json({
-        error: "Goal is already completed and cannot be changed."
+        error: "Abgeschlossene Ziele sind unveränderbar und können nicht erneut abgeschlossen werden."
       });
+    }
+
+    const validationError = validateCompletionPayload(req.body);
+
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
     }
 
     const acceptanceTests = Array.isArray(goal.acceptanceTests) ? goal.acceptanceTests : [];
@@ -451,6 +452,15 @@ app.post("/api/goals/:id/complete", async (req, res, next) => {
 
 app.post("/api/goals/:id/planning-quality", async (req, res, next) => {
   try {
+    const mutationValidation = validatePostCompletionMutationPayload(req.body, [
+      "planningQuality",
+      "planningQualityReason"
+    ]);
+
+    if (!mutationValidation.isValid) {
+      return res.status(400).json({ error: mutationValidation.error });
+    }
+
     const validation = validatePlanningQualityPayload(req.body);
 
     if (!validation.isValid) {
@@ -480,6 +490,34 @@ app.post("/api/goals/:id/planning-quality", async (req, res, next) => {
 
     await writeGoals(goals);
     res.json({ goal });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+app.all("/api/goals/:id", async (req, res, next) => {
+  if (!["PUT", "PATCH", "DELETE"].includes(req.method)) {
+    return next();
+  }
+
+  try {
+    const goals = await readGoals();
+    const goal = goals.find((item) => item.id === req.params.id);
+
+    if (!goal) {
+      return res.status(404).json({ error: "Goal not found." });
+    }
+
+    if (isCompletedGoal(goal)) {
+      return res.status(409).json({
+        error: "Abgeschlossene Ziele sind unveränderbar und können nicht nachträglich bearbeitet werden."
+      });
+    }
+
+    return res.status(405).json({
+      error: "Direkte Zielbearbeitung wird nicht unterstützt."
+    });
   } catch (error) {
     next(error);
   }
