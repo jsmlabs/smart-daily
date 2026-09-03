@@ -22,6 +22,10 @@ const fieldErrorElements = form.querySelectorAll("[data-field-error]");
 const acceptanceTestsEditor = document.getElementById("acceptance-tests-editor");
 const addAcceptanceTestButton = document.getElementById("add-acceptance-test");
 const acceptanceTestsError = document.getElementById("acceptance-tests-error");
+const goalLimitStatus = document.getElementById("goal-limit-status");
+const saveGoalButton = document.getElementById("save-goal-button");
+const goalDateInput = document.getElementById("date");
+const DAILY_GOAL_LIMIT = 3;
 
 const goalFieldLabels = {
   date: "Datum",
@@ -483,6 +487,40 @@ async function refreshData() {
   await Promise.all([loadGoals(), loadDailySummary(), loadDayClosure(), loadWeeklySummary(), loadPilotSummary(), loadHistory()]);
 }
 
+async function updateGoalLimitStatus() {
+  const date = goalDateInput.value;
+
+  if (!date) {
+    goalLimitStatus.innerHTML = `<strong>0 / ${DAILY_GOAL_LIMIT} Ziele</strong><span>Bitte zuerst einen Arbeitstag auswählen.</span>`;
+    saveGoalButton.disabled = true;
+    return;
+  }
+
+  try {
+    const { goals } = await apiRequest(`/api/goals?date=${encodeURIComponent(date)}`);
+    const count = goals.length;
+    const isLimitReached = count >= DAILY_GOAL_LIMIT;
+    const displayCount = Math.min(count, DAILY_GOAL_LIMIT);
+    const overflowNote = count > DAILY_GOAL_LIMIT
+      ? ` Historische Daten enthalten ${count} Ziele und bleiben unverändert sichtbar.`
+      : "";
+
+    goalLimitStatus.classList.toggle("goal-limit-reached", isLimitReached);
+    goalLimitStatus.innerHTML = `
+      <strong>${displayCount} / ${DAILY_GOAL_LIMIT} Ziele${count > DAILY_GOAL_LIMIT ? ` (${count} vorhanden)` : ""}</strong>
+      <span>${isLimitReached
+        ? `Tageslimit erreicht. Es können keine weiteren Ziele für diesen Tag angelegt werden.${overflowNote}`
+        : `Für diesen Arbeitstag können noch ${DAILY_GOAL_LIMIT - count} Ziel(e) angelegt werden.`}
+      </span>
+    `;
+    saveGoalButton.disabled = isLimitReached;
+  } catch (error) {
+    goalLimitStatus.classList.remove("goal-limit-reached");
+    goalLimitStatus.innerHTML = `<strong>Ziel-Limit nicht verfügbar</strong><span>${escapeHtml(error.message)}</span>`;
+    saveGoalButton.disabled = false;
+  }
+}
+
 async function createGoal(event) {
   event.preventDefault();
   hideMessage();
@@ -527,7 +565,7 @@ async function createGoal(event) {
     clearValidationErrors();
     setDefaultDateValues();
     showMessage("Tagesziel wurde gespeichert.");
-    await refreshData();
+    await Promise.all([refreshData(), updateGoalLimitStatus()]);
   } catch (error) {
     if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
       applyServerFieldErrors(error.fieldErrors);
@@ -1037,6 +1075,7 @@ function escapeHtml(value) {
 }
 
 addAcceptanceTestButton.addEventListener("click", () => addAcceptanceTestEditor());
+goalDateInput.addEventListener("change", updateGoalLimitStatus);
 form.addEventListener("submit", createGoal);
 form.addEventListener("input", (event) => {
   const field = event.target?.name;
@@ -1062,4 +1101,4 @@ pilotReviewForm.addEventListener("submit", savePilotReview);
 historyReloadButton.addEventListener("click", loadHistory);
 
 setDefaultDateValues();
-refreshData();
+Promise.all([refreshData(), updateGoalLimitStatus()]);

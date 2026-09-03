@@ -140,6 +140,7 @@ const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTe
 const { calculateDayClosureState, createDayClosure } = require("./lib/day-closure");
 const { validatePlanningQualityPayload } = require("./lib/planning-quality");
 const { isCompletedGoal, validatePostCompletionMutationPayload } = require("./lib/historical-integrity");
+const { getDailyGoalLimitState } = require("./lib/daily-goal-limit");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -347,9 +348,11 @@ app.post("/api/goals", async (req, res, next) => {
       });
     }
 
-    if (goals.filter((goal) => goal.date === req.body.date).length >= 3) {
-      return res.status(400).json({
-        error: "A maximum of 3 goals is allowed per day."
+    const dailyLimit = getDailyGoalLimitState(goals, req.body.date.trim());
+    if (dailyLimit.isLimitReached) {
+      return res.status(409).json({
+        error: "Für einen Arbeitstag können maximal drei SMART-Ziele angelegt werden.",
+        dailyGoalLimit: dailyLimit
       });
     }
 

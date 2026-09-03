@@ -671,3 +671,41 @@ button {
 .planning-quality-panel h4 {
   margin: 0;
 }
+
+
+.goal-limit-status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.04);
+}
+
+.goal-limit-status strong {
+  white-space: nowrap;
+}
+
+.goal-limit-status span {
+  color: var(--muted, #667085);
+  text-align: right;
+}
+
+.goal-limit-status.goal-limit-reached {
+  background: rgba(180, 83, 9, 0.06);
+  border-color: rgba(180, 83, 9, 0.28);
+}
+
+@media (max-width: 680px) {
+  .goal-limit-status {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .goal-limit-status span {
+    text-align: left;
+  }
+}

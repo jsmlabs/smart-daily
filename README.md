@@ -1,4 +1,4 @@
-# SMART Daily 0.12.1
+# SMART Daily 0.13.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -322,6 +322,20 @@ Version 0.11.0 adds manual planning-quality assessment for completed goals:
 - automated planning-quality tests
 
 Existing daily, weekly, history, pilot, validation, acceptance-test and day-closure behavior remains supported.
+
+
+## Version 0.13.0
+
+Version 0.13.0 implements the pilot rule of a maximum of three SMART goals per workday:
+
+- The goal form shows a live `0 / 3` to `3 / 3` counter for the selected date.
+- The save action is disabled when the daily limit is reached.
+- The server independently rejects a fourth goal for the same date with a clear German error message.
+- All goal statuses count toward the daily limit because the rule concerns planned daily scope, not completion outcome.
+- Changing the selected date recalculates the limit independently for that date.
+- Existing historical days with more than three goals remain readable and are never modified or deleted.
+- No new persistence file or dependency is introduced.
+- A dedicated `Daily goal limit tests` group covers count, per-date isolation, limit state and historical overflow compatibility.
 
 ## Version 0.12.0
 

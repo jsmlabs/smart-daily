@@ -24,6 +24,11 @@
 
       <div id="message" class="message" hidden></div>
 
+      <div id="goal-limit-status" class="goal-limit-status" aria-live="polite">
+        <strong>0 / 3 Ziele</strong>
+        <span>Für den ausgewählten Arbeitstag sind maximal drei SMART-Ziele vorgesehen.</span>
+      </div>
+
       <form id="goal-form">
         <div class="grid two-columns">
           <label>
@@ -81,7 +86,7 @@
           <p id="acceptance-tests-error" class="field-error" hidden></p>
         </section>
 
-        <button type="submit">Ziel speichern</button>
+        <button id="save-goal-button" type="submit">Ziel speichern</button>
       </form>
     </section>
 
