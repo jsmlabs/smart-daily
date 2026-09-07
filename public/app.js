@@ -18,6 +18,78 @@ const pilotTraceabilityRating = document.getElementById("pilot-traceability-rati
 const pilotConclusion = document.getElementById("pilot-conclusion");
 const pilotReviewMessage = document.getElementById("pilot-review-message");
 const pilotReviewSaved = document.getElementById("pilot-review-saved");
+
+const PILOT_PERIOD_STORAGE_KEY = "smart-daily.pilot-period.v1";
+const PILOT_START_QUERY_KEY = "pilotStart";
+const PILOT_END_QUERY_KEY = "pilotEnd";
+
+function isValidDateInputValue(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isValidPilotPeriod(startDate, endDate) {
+  return isValidDateInputValue(startDate) && isValidDateInputValue(endDate) && startDate <= endDate;
+}
+
+function readPilotPeriodFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const startDate = params.get(PILOT_START_QUERY_KEY);
+    const endDate = params.get(PILOT_END_QUERY_KEY);
+    return isValidPilotPeriod(startDate, endDate) ? { startDate, endDate } : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredPilotPeriod() {
+  const urlPeriod = readPilotPeriodFromUrl();
+  if (urlPeriod) return urlPeriod;
+
+  try {
+    const raw = localStorage.getItem(PILOT_PERIOD_STORAGE_KEY);
+    if (!raw) return null;
+
+    const stored = JSON.parse(raw);
+    const startDate = stored?.startDate;
+    const endDate = stored?.endDate;
+
+    if (!isValidPilotPeriod(startDate, endDate)) {
+      localStorage.removeItem(PILOT_PERIOD_STORAGE_KEY);
+      return null;
+    }
+
+    return { startDate, endDate };
+  } catch {
+    return null;
+  }
+}
+
+function savePilotPeriod() {
+  const startDate = pilotStartDateInput.value;
+  const endDate = pilotEndDateInput.value;
+
+  if (!isValidPilotPeriod(startDate, endDate)) return false;
+
+  try {
+    localStorage.setItem(PILOT_PERIOD_STORAGE_KEY, JSON.stringify({ startDate, endDate }));
+  } catch {
+    // URL state below still preserves the period across a normal reload.
+  }
+
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set(PILOT_START_QUERY_KEY, startDate);
+    url.searchParams.set(PILOT_END_QUERY_KEY, endDate);
+    window.history.replaceState(null, "", url);
+  } catch {
+    // The summary itself remains usable even if URL state cannot be updated.
+  }
+
+  return true;
+}
 const fieldErrorElements = form.querySelectorAll("[data-field-error]");
 const acceptanceTestsEditor = document.getElementById("acceptance-tests-editor");
 const addAcceptanceTestButton = document.getElementById("add-acceptance-test");
@@ -204,14 +276,21 @@ function setDefaultDateValues() {
     summaryWeekInput.value = getIsoWeekValue(today);
   }
 
-  if (!pilotEndDateInput.value) {
-    pilotEndDateInput.value = today;
-  }
+  const storedPilotPeriod = readStoredPilotPeriod();
 
-  if (!pilotStartDateInput.value) {
-    const pilotStart = new Date(`${today}T12:00:00Z`);
-    pilotStart.setUTCDate(pilotStart.getUTCDate() - 13);
-    pilotStartDateInput.value = pilotStart.toISOString().slice(0, 10);
+  if (storedPilotPeriod) {
+    pilotStartDateInput.value = storedPilotPeriod.startDate;
+    pilotEndDateInput.value = storedPilotPeriod.endDate;
+  } else {
+    if (!pilotEndDateInput.value) {
+      pilotEndDateInput.value = today;
+    }
+
+    if (!pilotStartDateInput.value) {
+      const pilotStart = new Date(`${today}T12:00:00Z`);
+      pilotStart.setUTCDate(pilotStart.getUTCDate() - 13);
+      pilotStartDateInput.value = pilotStart.toISOString().slice(0, 10);
+    }
   }
 
   localDate.setHours(16, 30, 0, 0);
@@ -657,7 +736,18 @@ function renderPilotSummary(summary) {
       ${renderSummaryMetric("Nutzungsquote", `${summary.usageRate} %`)}
     </div>
 
-    <p class="summary-rule">Erreichungsquote: vollständig erreichte Ziele / alle abgeschlossenen Ziele × 100. Nutzungsquote: genutzte Arbeitstage / vorgesehene Arbeitstage (Montag bis Freitag) × 100. Wochenenden zählen nicht als vorgesehene Arbeitstage.</p>
+    <div class="pilot-quality-section">
+      <p class="summary-label">Planungsqualität abgeschlossener Ziele</p>
+      <div class="pilot-grid">
+        ${renderSummaryMetric("Bewertet", summary.planningQuality.ratedTotal)}
+        ${renderSummaryMetric("Gut", summary.planningQuality.good)}
+        ${renderSummaryMetric("Teilweise passend", summary.planningQuality.partly)}
+        ${renderSummaryMetric("Schlecht", summary.planningQuality.poor)}
+        ${renderSummaryMetric("Nicht bewertet", summary.planningQuality.notRated)}
+      </div>
+    </div>
+
+    <p class="summary-rule">Erreichungsquote: vollständig erreichte Ziele / alle abgeschlossenen Ziele × 100. Nutzungsquote: genutzte Arbeitstage / vorgesehene Arbeitstage (Montag bis Freitag) × 100. Planungsqualität berücksichtigt nur abgeschlossene Ziele im ausgewählten Pilot-Zeitraum; geplante Ziele werden nicht eingerechnet.</p>
   `;
 }
 
@@ -1095,10 +1185,19 @@ summaryDateInput.addEventListener("change", async () => {
   await Promise.all([loadDailySummary(), loadGoals(), loadDayClosure()]);
 });
 summaryWeekInput.addEventListener("change", loadWeeklySummary);
-pilotStartDateInput.addEventListener("change", loadPilotSummary);
-pilotEndDateInput.addEventListener("change", loadPilotSummary);
+async function handlePilotPeriodChange() {
+  savePilotPeriod();
+  await loadPilotSummary();
+}
+
+pilotStartDateInput.addEventListener("input", savePilotPeriod);
+pilotEndDateInput.addEventListener("input", savePilotPeriod);
+pilotStartDateInput.addEventListener("change", handlePilotPeriodChange);
+pilotEndDateInput.addEventListener("change", handlePilotPeriodChange);
+window.addEventListener("pagehide", savePilotPeriod);
 pilotReviewForm.addEventListener("submit", savePilotReview);
 historyReloadButton.addEventListener("click", loadHistory);
 
 setDefaultDateValues();
+savePilotPeriod();
 Promise.all([refreshData(), updateGoalLimitStatus()]);

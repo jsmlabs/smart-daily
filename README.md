@@ -1,4 +1,4 @@
-# SMART Daily 0.13.0
+# SMART Daily 0.14.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -348,3 +348,18 @@ Version 0.12.0 hardens historical immutability for completed goals:
 - planning quality remains the only intended post-completion reflection path
 - no new persistence files or dependencies are introduced
 - automated historical-integrity tests are included
+
+
+## Version 0.14.0
+
+Version 0.14.0 extends the existing pilot evaluation with aggregated planning-quality metrics for completed goals:
+
+- counts `Gut`, `Teilweise passend`, `Schlecht` and `Nicht bewertet` separately
+- reports the number of rated completed goals
+- includes only completed goals inside the selected pilot date range
+- excludes planned goals from planning-quality aggregation
+- recalculates automatically when the pilot date range changes
+- keeps the last valid pilot date range across browser reloads and server restarts using browser-local storage, with a safe fallback to the default range if the stored value is missing or invalid
+- leaves all stored planning-quality ratings and historical goals unchanged
+- introduces no new persistence file or dependency
+- extends the existing pilot-summary automated tests for planning-quality aggregation and backward compatibility

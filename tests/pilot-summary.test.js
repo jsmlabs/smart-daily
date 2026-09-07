@@ -3,12 +3,12 @@ const { calculatePilotSummary, countWeekdays } = require("../lib/pilot");
 
 const goals = [
   { id: "before", date: "2026-08-09", status: "completed" },
-  { id: "start-completed", date: "2026-08-10", status: "completed" },
-  { id: "same-day-partial", date: "2026-08-10", status: "partially_completed" },
+  { id: "start-completed", date: "2026-08-10", status: "completed", planningQuality: "good" },
+  { id: "same-day-partial", date: "2026-08-10", status: "partially_completed", planningQuality: "partly" },
   { id: "planned", date: "2026-08-11", status: "planned" },
-  { id: "failed", date: "2026-08-12", status: "not_completed" },
+  { id: "failed", date: "2026-08-12", status: "not_completed", planningQuality: "poor" },
   { id: "end-completed", date: "2026-08-21", status: "completed" },
-  { id: "weekend", date: "2026-08-15", status: "completed" },
+  { id: "weekend", date: "2026-08-15", status: "completed", planningQuality: "good" },
   { id: "after", date: "2026-08-22", status: "not_completed" }
 ];
 
@@ -29,7 +29,14 @@ assert.deepStrictEqual(empty, {
   usedDays: 0,
   plannedWorkdays: 10,
   usedWorkdays: 0,
-  usageRate: 0
+  usageRate: 0,
+  planningQuality: {
+    ratedTotal: 0,
+    good: 0,
+    partly: 0,
+    poor: 0,
+    notRated: 0
+  }
 });
 
 const summary = calculatePilotSummary(goals, "2026-08-10", "2026-08-21");
@@ -44,6 +51,13 @@ assert.strictEqual(summary.usedDays, 5);
 assert.strictEqual(summary.plannedWorkdays, 10);
 assert.strictEqual(summary.usedWorkdays, 4);
 assert.strictEqual(summary.usageRate, 40);
+assert.deepStrictEqual(summary.planningQuality, {
+  ratedTotal: 4,
+  good: 2,
+  partly: 1,
+  poor: 1,
+  notRated: 1
+});
 
 // Boundaries are inclusive and outside goals are excluded.
 assert.strictEqual(summary.total, goals.filter((goal) => goal.date >= "2026-08-10" && goal.date <= "2026-08-21").length);
@@ -73,6 +87,13 @@ assert.strictEqual(plannedOnly.achievementRate, 0);
 assert.strictEqual(plannedOnly.usedDays, 1);
 assert.strictEqual(plannedOnly.usedWorkdays, 1);
 assert.strictEqual(plannedOnly.usageRate, 100);
+assert.deepStrictEqual(plannedOnly.planningQuality, { ratedTotal: 0, good: 0, partly: 0, poor: 0, notRated: 0 });
+
+const qualityWindow = calculatePilotSummary(goals, "2026-08-10", "2026-08-12");
+assert.deepStrictEqual(qualityWindow.planningQuality, { ratedTotal: 3, good: 1, partly: 1, poor: 1, notRated: 0 });
+
+const notRatedOnly = calculatePilotSummary(goals, "2026-08-21", "2026-08-21");
+assert.deepStrictEqual(notRatedOnly.planningQuality, { ratedTotal: 0, good: 0, partly: 0, poor: 0, notRated: 1 });
 
 assert.throws(() => calculatePilotSummary(goals, "invalid", "2026-08-21"), /Invalid pilot date range/);
 assert.throws(() => calculatePilotSummary(goals, "2026-08-22", "2026-08-21"), /must not be after/);
