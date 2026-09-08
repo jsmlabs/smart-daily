@@ -15,9 +15,14 @@ const pilotSummaryContainer = document.getElementById("pilot-summary");
 const pilotReviewForm = document.getElementById("pilot-review-form");
 const pilotStructureRating = document.getElementById("pilot-structure-rating");
 const pilotTraceabilityRating = document.getElementById("pilot-traceability-rating");
+const pilotOverallRating = document.getElementById("pilot-overall-rating");
 const pilotConclusion = document.getElementById("pilot-conclusion");
 const pilotReviewMessage = document.getElementById("pilot-review-message");
 const pilotReviewSaved = document.getElementById("pilot-review-saved");
+const pilotFinalizationHint = document.getElementById("pilot-finalization-hint");
+const pilotReviewSubmit = document.getElementById("pilot-review-submit");
+
+let currentPilotSummary = null;
 
 const PILOT_PERIOD_STORAGE_KEY = "smart-daily.pilot-period.v1";
 const PILOT_START_QUERY_KEY = "pilotStart";
@@ -478,6 +483,7 @@ async function loadPilotSummary() {
       apiRequest(`/api/pilot-summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
       apiRequest(`/api/pilot-review?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`)
     ]);
+    currentPilotSummary = summary;
     renderPilotSummary(summary);
     renderPilotReview(review);
   } catch (error) {
@@ -486,12 +492,37 @@ async function loadPilotSummary() {
   }
 }
 
+function setPilotReviewLocked(locked) {
+  pilotStructureRating.disabled = locked;
+  pilotTraceabilityRating.disabled = locked;
+  pilotOverallRating.disabled = locked;
+  pilotConclusion.disabled = locked;
+  pilotReviewSubmit.disabled = locked || !currentPilotSummary?.standardTwoWeekPilot;
+}
+
+function updatePilotFinalizationHint(review = null) {
+  if (review?.finalizedAt) {
+    pilotFinalizationHint.textContent = "Pilot abgeschlossen. Die Schlussbewertung bleibt unverändert nachvollziehbar.";
+    return;
+  }
+
+  if (!currentPilotSummary?.standardTwoWeekPilot) {
+    pilotFinalizationHint.textContent = "Für den finalen Pilotabschluss bitte einen zusammenhängenden Zeitraum von genau 14 Kalendertagen auswählen.";
+    return;
+  }
+
+  pilotFinalizationHint.textContent = "Standard-Pilot erkannt: 14 Kalendertage. Die Schlussbewertung kann jetzt gespeichert werden.";
+}
+
 function clearPilotReview() {
   pilotStructureRating.value = "";
   pilotTraceabilityRating.value = "";
+  pilotOverallRating.value = "";
   pilotConclusion.value = "";
   pilotReviewSaved.hidden = true;
   pilotReviewMessage.hidden = true;
+  setPilotReviewLocked(false);
+  updatePilotFinalizationHint();
 }
 
 function renderPilotReview(review) {
@@ -500,15 +531,28 @@ function renderPilotReview(review) {
   if (!review) {
     pilotStructureRating.value = "";
     pilotTraceabilityRating.value = "";
+    pilotOverallRating.value = "";
     pilotConclusion.value = "";
     pilotReviewSaved.hidden = true;
+    setPilotReviewLocked(false);
+    updatePilotFinalizationHint();
     return;
   }
 
-  pilotStructureRating.value = review.structureRating;
-  pilotTraceabilityRating.value = review.traceabilityRating;
-  pilotConclusion.value = review.conclusion;
-  pilotReviewSaved.textContent = `Gespeichert: ${formatDateTime(review.updatedAt)}`;
+  pilotStructureRating.value = review.structureRating || "";
+  pilotTraceabilityRating.value = review.traceabilityRating || "";
+  pilotOverallRating.value = review.overallRating || "";
+  pilotConclusion.value = review.reflection ?? review.conclusion ?? "";
+
+  if (review.finalizedAt) {
+    pilotReviewSaved.textContent = `Abgeschlossen: ${formatDateTime(review.finalizedAt)}`;
+    setPilotReviewLocked(true);
+  } else {
+    pilotReviewSaved.textContent = `Gespeichert: ${formatDateTime(review.updatedAt)}`;
+    setPilotReviewLocked(false);
+  }
+
+  updatePilotFinalizationHint(review);
   pilotReviewSaved.hidden = false;
 }
 
@@ -527,6 +571,13 @@ async function savePilotReview(event) {
     return;
   }
 
+  if (!currentPilotSummary?.standardTwoWeekPilot) {
+    pilotReviewMessage.textContent = "Der finale Pilotabschluss benötigt einen Zeitraum von genau 14 Kalendertagen.";
+    pilotReviewMessage.className = "message error";
+    pilotReviewMessage.hidden = false;
+    return;
+  }
+
   try {
     const { review } = await apiRequest("/api/pilot-review", {
       method: "POST",
@@ -536,12 +587,13 @@ async function savePilotReview(event) {
         endDate,
         structureRating: pilotStructureRating.value,
         traceabilityRating: pilotTraceabilityRating.value,
-        conclusion: pilotConclusion.value.trim()
+        overallRating: pilotOverallRating.value,
+        reflection: pilotConclusion.value.trim()
       })
     });
 
     renderPilotReview(review);
-    pilotReviewMessage.textContent = "Pilotabschluss wurde gespeichert.";
+    pilotReviewMessage.textContent = "Pilot wurde abgeschlossen und gespeichert.";
     pilotReviewMessage.className = "message success";
     pilotReviewMessage.hidden = false;
   } catch (error) {
@@ -708,9 +760,35 @@ function renderDailySummary(summary) {
   `;
 }
 
+function renderPilotWeekComparison(week, label) {
+  const rateText = week.completedTotal === 0 ? "Keine abgeschlossenen Ziele" : `${week.achievementRate} %`;
+  return `
+    <article class="pilot-week-card">
+      <div class="pilot-week-heading">
+        <div>
+          <p class="summary-label">${escapeHtml(label)}</p>
+          <strong>${escapeHtml(formatDate(week.startDate))} - ${escapeHtml(formatDate(week.endDate))}</strong>
+        </div>
+        <strong class="pilot-week-rate">${escapeHtml(rateText)}</strong>
+      </div>
+      <div class="pilot-week-metrics">
+        ${renderSummaryMetric("Ziele", week.total)}
+        ${renderSummaryMetric("Erreicht", week.completed)}
+        ${renderSummaryMetric("Teilweise", week.partiallyCompleted)}
+        ${renderSummaryMetric("Nicht erreicht", week.notCompleted)}
+        ${renderSummaryMetric("Geplant", week.planned)}
+        ${renderSummaryMetric("Nutzungsquote", `${week.usageRate} %`)}
+      </div>
+    </article>
+  `;
+}
+
 function renderPilotSummary(summary) {
   const noCompletedGoals = summary.completedTotal === 0;
   const rateText = noCompletedGoals ? "Noch keine abgeschlossenen Ziele" : `${summary.achievementRate} %`;
+  const periodLabel = summary.standardTwoWeekPilot
+    ? "Standard-Pilot: 14 Kalendertage"
+    : `${summary.durationDays} Kalendertage - für den finalen Abschluss sind genau 14 erforderlich`;
 
   pilotSummaryContainer.innerHTML = `
     <div class="summary-overview">
@@ -735,6 +813,21 @@ function renderPilotSummary(summary) {
       ${renderSummaryMetric("Genutzte Arbeitstage", summary.usedWorkdays)}
       ${renderSummaryMetric("Nutzungsquote", `${summary.usageRate} %`)}
     </div>
+
+    <div class="pilot-period-status ${summary.standardTwoWeekPilot ? "is-standard" : ""}">
+      <strong>${escapeHtml(periodLabel)}</strong>
+      <span>Der Wochenvergleich und der finale Abschluss beziehen sich auf zwei aufeinanderfolgende 7-Tage-Blöcke.</span>
+    </div>
+
+    ${summary.weekComparison ? `
+      <div class="pilot-week-comparison">
+        <p class="summary-label">Zwei-Wochen-Vergleich</p>
+        ${renderPilotWeekComparison(summary.weekComparison.week1, "Woche 1")}
+        ${renderPilotWeekComparison(summary.weekComparison.week2, "Woche 2")}
+      </div>
+    ` : `
+      <p class="summary-rule">Der Zwei-Wochen-Vergleich wird angezeigt, sobald der gewählte Pilotzeitraum genau 14 Kalendertage umfasst.</p>
+    `}
 
     <div class="pilot-quality-section">
       <p class="summary-label">Planungsqualität abgeschlossener Ziele</p>

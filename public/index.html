@@ -201,11 +201,22 @@
         </div>
 
         <label>
-          <span>Kurzes Pilot-Fazit</span>
-          <textarea id="pilot-conclusion" rows="4" required></textarea>
+          <span>Manuelle Schlussbewertung</span>
+          <select id="pilot-overall-rating" required>
+            <option value="">Bitte auswählen</option>
+            <option value="improved">Verbessert</option>
+            <option value="partly_improved">Teilweise verbessert</option>
+            <option value="not_improved">Nicht verbessert</option>
+          </select>
         </label>
 
-        <button type="submit">Pilotabschluss speichern</button>
+        <label>
+          <span>Optionale Abschlussreflexion</span>
+          <textarea id="pilot-conclusion" rows="4" placeholder="Optional: kurze Begründung oder Beobachtung zum Pilotverlauf"></textarea>
+        </label>
+
+        <p id="pilot-finalization-hint" class="pilot-finalization-hint"></p>
+        <button id="pilot-review-submit" type="submit">Pilot abschliessen</button>
         <p id="pilot-review-saved" class="pilot-review-saved" hidden></p>
       </form>
     </section>

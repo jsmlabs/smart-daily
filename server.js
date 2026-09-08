@@ -134,7 +134,7 @@ const { calculateDailySummary, calculateWeeklySummary, parseIsoWeek } = require(
 const { calculateHistory } = require("./lib/history");
 const { filterGoalsByDate, isValidDateValue } = require("./lib/goals");
 const { validateGoalPayload } = require("./lib/validation");
-const { calculatePilotSummary } = require("./lib/pilot");
+const { calculatePilotSummary, isStandardTwoWeekPilot } = require("./lib/pilot");
 const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-review");
 const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTestsPassed } = require("./lib/acceptance-tests");
 const { calculateDayClosureState, createDayClosure } = require("./lib/day-closure");
@@ -242,20 +242,35 @@ app.post("/api/pilot-review", async (req, res, next) => {
     const validation = validatePilotReviewPayload(req.body);
     if (!validation.isValid) {
       return res.status(400).json({
-        error: "Bitte den Pilotabschluss vollständig ausfüllen.",
+        error: "Bitte den Pilotabschluss vollständig und gültig ausfüllen.",
         fieldErrors: validation.fieldErrors
       });
     }
 
     const reviews = await readPilotReviews();
-    const now = new Date().toISOString();
     const existing = reviews.find((item) => item.startDate === startDate && item.endDate === endDate);
+
+    if (existing?.finalizedAt) {
+      return res.status(409).json({ error: "Dieser Pilot wurde bereits abgeschlossen und bleibt unverändert nachvollziehbar." });
+    }
+
+    const wantsFinalClosure = Boolean(validation.value.overallRating);
+    if (wantsFinalClosure && !isStandardTwoWeekPilot(startDate, endDate)) {
+      return res.status(400).json({ error: "Ein finaler Pilotabschluss ist nur für einen zusammenhängenden Zeitraum von 14 Kalendertagen möglich." });
+    }
+
+    const now = new Date().toISOString();
     const review = {
       startDate,
       endDate,
-      ...validation.value,
+      structureRating: validation.value.structureRating,
+      traceabilityRating: validation.value.traceabilityRating,
+      overallRating: validation.value.overallRating || existing?.overallRating || "",
+      reflection: validation.value.reflection,
+      conclusion: validation.value.reflection,
       createdAt: existing?.createdAt || now,
-      updatedAt: now
+      updatedAt: now,
+      finalizedAt: wantsFinalClosure ? now : (existing?.finalizedAt || null)
     };
 
     await writePilotReviews(upsertPilotReview(reviews, review));

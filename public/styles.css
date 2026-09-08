@@ -716,3 +716,71 @@ button {
   padding-top: 16px;
   border-top: 1px solid #e7e9ed;
 }
+
+.pilot-period-status {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #e0e3e8;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+
+.pilot-period-status.is-standard {
+  border-color: #c8d8cb;
+  background: #f1f7f2;
+}
+
+.pilot-period-status span,
+.pilot-finalization-hint {
+  color: #5a616b;
+  font-size: 0.88rem;
+}
+
+.pilot-week-comparison {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #e7e9ed;
+}
+
+.pilot-week-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e2e5ea;
+  border-radius: 12px;
+  background: #fafbfc;
+}
+
+.pilot-week-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pilot-week-rate {
+  font-size: 1.15rem;
+}
+
+.pilot-week-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pilot-finalization-hint {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .pilot-week-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pilot-week-metrics {
+    grid-template-columns: 1fr;
+  }
+}

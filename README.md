@@ -1,4 +1,4 @@
-# SMART Daily 0.14.0
+# SMART Daily 0.15.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -349,6 +349,23 @@ Version 0.12.0 hardens historical immutability for completed goals:
 - no new persistence files or dependencies are introduced
 - automated historical-integrity tests are included
 
+
+
+## Version 0.15.0
+
+Version 0.15.0 closes the two-week pilot loop as a coherent evaluation workflow:
+
+- The pilot summary identifies a standard pilot of exactly 14 inclusive calendar days.
+- A standard pilot is split into two non-overlapping seven-day blocks for a direct week-1 / week-2 comparison.
+- Existing overall metrics remain visible: goals, completion statuses, achievement rate, usage rate and planning quality.
+- The final pilot closure adds a manual overall rating: `Verbessert`, `Teilweise verbessert` or `Nicht verbessert`.
+- The final reflection is optional; the software does not infer or invent a success verdict.
+- Final closure is server-side restricted to a 14-day pilot and stores a finalization timestamp in the existing `data/pilot-reviews.json` persistence.
+- Once finalized, the pilot closure is protected from later overwrite so the historical conclusion remains traceable.
+- Existing pre-0.15 pilot reviews remain readable and can be finalized later.
+- No new dependency and no new persistence file are introduced.
+
+The selected pilot period continues to survive reloads and server restarts through the existing browser period state.
 
 ## Version 0.14.0
 

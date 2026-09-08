@@ -1,5 +1,5 @@
 const assert = require("assert");
-const { calculatePilotSummary, countWeekdays } = require("../lib/pilot");
+const { calculatePilotSummary, countWeekdays, countCalendarDays, isStandardTwoWeekPilot } = require("../lib/pilot");
 
 const goals = [
   { id: "before", date: "2026-08-09", status: "completed" },
@@ -16,28 +16,24 @@ assert.strictEqual(countWeekdays("2026-08-10", "2026-08-21"), 10);
 assert.strictEqual(countWeekdays("2026-08-15", "2026-08-16"), 0);
 
 const empty = calculatePilotSummary(goals, "2026-09-01", "2026-09-14");
-assert.deepStrictEqual(empty, {
-  startDate: "2026-09-01",
-  endDate: "2026-09-14",
-  total: 0,
-  planned: 0,
-  completed: 0,
-  partiallyCompleted: 0,
-  notCompleted: 0,
-  completedTotal: 0,
-  achievementRate: 0,
-  usedDays: 0,
-  plannedWorkdays: 10,
-  usedWorkdays: 0,
-  usageRate: 0,
-  planningQuality: {
-    ratedTotal: 0,
-    good: 0,
-    partly: 0,
-    poor: 0,
-    notRated: 0
-  }
-});
+assert.strictEqual(empty.startDate, "2026-09-01");
+assert.strictEqual(empty.endDate, "2026-09-14");
+assert.strictEqual(empty.total, 0);
+assert.strictEqual(empty.planned, 0);
+assert.strictEqual(empty.completed, 0);
+assert.strictEqual(empty.partiallyCompleted, 0);
+assert.strictEqual(empty.notCompleted, 0);
+assert.strictEqual(empty.completedTotal, 0);
+assert.strictEqual(empty.achievementRate, 0);
+assert.strictEqual(empty.usedDays, 0);
+assert.strictEqual(empty.plannedWorkdays, 10);
+assert.strictEqual(empty.usedWorkdays, 0);
+assert.strictEqual(empty.usageRate, 0);
+assert.deepStrictEqual(empty.planningQuality, { ratedTotal: 0, good: 0, partly: 0, poor: 0, notRated: 0 });
+assert.strictEqual(empty.durationDays, 14);
+assert.strictEqual(empty.standardTwoWeekPilot, true);
+assert.ok(empty.weekComparison);
+assert.strictEqual(empty.weekComparison.week1.total + empty.weekComparison.week2.total, empty.total);
 
 const summary = calculatePilotSummary(goals, "2026-08-10", "2026-08-21");
 assert.strictEqual(summary.total, 6);
@@ -97,5 +93,25 @@ assert.deepStrictEqual(notRatedOnly.planningQuality, { ratedTotal: 0, good: 0, p
 
 assert.throws(() => calculatePilotSummary(goals, "invalid", "2026-08-21"), /Invalid pilot date range/);
 assert.throws(() => calculatePilotSummary(goals, "2026-08-22", "2026-08-21"), /must not be after/);
+
+// A standard pilot contains exactly 14 inclusive calendar days and exposes two non-overlapping 7-day blocks.
+assert.strictEqual(countCalendarDays("2026-08-10", "2026-08-23"), 14);
+assert.strictEqual(isStandardTwoWeekPilot("2026-08-10", "2026-08-23"), true);
+assert.strictEqual(isStandardTwoWeekPilot("2026-08-10", "2026-08-21"), false);
+const twoWeek = calculatePilotSummary(goals, "2026-08-10", "2026-08-23");
+assert.strictEqual(twoWeek.standardTwoWeekPilot, true);
+assert.strictEqual(twoWeek.weekComparison.week1.startDate, "2026-08-10");
+assert.strictEqual(twoWeek.weekComparison.week1.endDate, "2026-08-16");
+assert.strictEqual(twoWeek.weekComparison.week2.startDate, "2026-08-17");
+assert.strictEqual(twoWeek.weekComparison.week2.endDate, "2026-08-23");
+assert.strictEqual(twoWeek.weekComparison.week1.total + twoWeek.weekComparison.week2.total, twoWeek.total);
+assert.strictEqual(twoWeek.weekComparison.week1.completed + twoWeek.weekComparison.week2.completed, twoWeek.completed);
+assert.strictEqual(twoWeek.weekComparison.week1.partiallyCompleted + twoWeek.weekComparison.week2.partiallyCompleted, twoWeek.partiallyCompleted);
+assert.strictEqual(twoWeek.weekComparison.week1.notCompleted + twoWeek.weekComparison.week2.notCompleted, twoWeek.notCompleted);
+
+const nonStandard = calculatePilotSummary(goals, "2026-08-10", "2026-08-21");
+assert.strictEqual(nonStandard.durationDays, 12);
+assert.strictEqual(nonStandard.standardTwoWeekPilot, false);
+assert.strictEqual(nonStandard.weekComparison, null);
 
 console.log("Pilot summary tests: PASS");
