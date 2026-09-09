@@ -1,4 +1,4 @@
-# SMART Daily 0.15.0
+# SMART Daily 0.16.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -380,3 +380,15 @@ Version 0.14.0 extends the existing pilot evaluation with aggregated planning-qu
 - leaves all stored planning-quality ratings and historical goals unchanged
 - introduces no new persistence file or dependency
 - extends the existing pilot-summary automated tests for planning-quality aggregation and backward compatibility
+
+
+## Version 0.16.0
+
+Version 0.16.0 finalisiert die Informationsarchitektur vor dem geplanten 1.0.0-Release:
+
+- Die bisherige lange Einzelseite ist in die Ansichten `Heute`, `Woche`, `Pilot`, `Historie` und `Info` aufgeteilt.
+- Eine horizontale, responsive Hauptnavigation hält den täglichen Arbeitsfluss fokussiert.
+- Die Ansicht `Heute` bündelt Tagesfortschritt, Tagesziele, Zielerstellung und Tagesabschluss.
+- Wochen- und Pilot-Auswertungen besitzen eigene, klar abgegrenzte Ansichten.
+- Historische Ziele werden standardmässig kompakt dargestellt; SMART-Felder, Acceptance Tests, Reflexion und Planungsqualität lassen sich bei Bedarf aufklappen.
+- Die UI-Aufteilung ändert keine Geschäfts-, Berechnungs- oder Persistenzlogik und führt keine neue Dependency ein.

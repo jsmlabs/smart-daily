@@ -21,8 +21,41 @@ const pilotReviewMessage = document.getElementById("pilot-review-message");
 const pilotReviewSaved = document.getElementById("pilot-review-saved");
 const pilotFinalizationHint = document.getElementById("pilot-finalization-hint");
 const pilotReviewSubmit = document.getElementById("pilot-review-submit");
+const appPages = [...document.querySelectorAll("[data-page]")];
+const navLinks = [...document.querySelectorAll("[data-nav-page]")];
 
 let currentPilotSummary = null;
+
+const DEFAULT_APP_PAGE = "heute";
+
+function getRequestedPage() {
+  const requested = window.location.hash.replace(/^#/, "");
+  return appPages.some((page) => page.dataset.page === requested) ? requested : DEFAULT_APP_PAGE;
+}
+
+function showAppPage(pageName, { updateHash = false } = {}) {
+  const resolvedPage = appPages.some((page) => page.dataset.page === pageName) ? pageName : DEFAULT_APP_PAGE;
+
+  appPages.forEach((page) => {
+    page.hidden = page.dataset.page !== resolvedPage;
+  });
+
+  navLinks.forEach((link) => {
+    const active = link.dataset.navPage === resolvedPage;
+    link.classList.toggle("is-active", active);
+    if (active) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
+
+  if (updateHash && window.location.hash !== `#${resolvedPage}`) {
+    window.history.pushState(null, "", `#${resolvedPage}`);
+  }
+
+  document.title = `SMART Daily · ${resolvedPage.charAt(0).toUpperCase()}${resolvedPage.slice(1)}`;
+}
 
 const PILOT_PERIOD_STORAGE_KEY = "smart-daily.pilot-period.v1";
 const PILOT_START_QUERY_KEY = "pilotStart";
@@ -945,34 +978,42 @@ function renderHistoryGoal(goal) {
     : "";
 
   return `
-    <article class="history-card">
-      <div class="goal-card-header">
-        <div>
-          <p class="goal-date">${escapeHtml(formatDate(goal.date))}</p>
-          <h3>${escapeHtml(goal.title)}</h3>
+    <article class="history-card history-card-compact">
+      <details class="history-disclosure">
+        <summary class="history-summary">
+          <div class="history-summary-main">
+            <p class="goal-date">${escapeHtml(formatDate(goal.date))}</p>
+            <h3>${escapeHtml(goal.title)}</h3>
+          </div>
+          <div class="history-summary-meta">
+            ${goal.planningQuality ? `<span class="history-quality">Planung: ${escapeHtml(planningQualityLabels[goal.planningQuality] || goal.planningQuality)}</span>` : ""}
+            <span class="status-badge status-${escapeHtml(goal.status)}">
+              ${escapeHtml(statusLabels[goal.status] || goal.status)}
+            </span>
+            <span class="history-toggle-label" aria-hidden="true">Details</span>
+          </div>
+        </summary>
+
+        <div class="history-details">
+          <dl class="smart-fields">
+            ${renderField("S", "Spezifisch", goal.specific)}
+            ${renderField("M", "Messbar", goal.measurable)}
+            ${renderField("A", "Attraktiv", goal.attractive)}
+            ${renderField("R", "Realistisch", goal.realistic)}
+            ${renderField("T", "Terminiert", formatDateTime(goal.terminated))}
+          </dl>
+
+          ${renderAcceptanceTests(goal, "history")}
+
+          <div class="history-result">
+            ${reflection}
+            ${planningQuality}
+            ${planningQualityReason}
+            ${completedAt}
+            <p class="locked-note">Historischer Eintrag - nur lesbar.</p>
+          </div>
         </div>
-        <span class="status-badge status-${escapeHtml(goal.status)}">
-          ${escapeHtml(statusLabels[goal.status] || goal.status)}
-        </span>
-      </div>
-
-      <dl class="smart-fields">
-        ${renderField("S", "Spezifisch", goal.specific)}
-        ${renderField("M", "Messbar", goal.measurable)}
-        ${renderField("A", "Attraktiv", goal.attractive)}
-        ${renderField("R", "Realistisch", goal.realistic)}
-        ${renderField("T", "Terminiert", formatDateTime(goal.terminated))}
-      </dl>
-
-      ${renderAcceptanceTests(goal, "history")}
-
-      <div class="history-result">
-        ${reflection}
-        ${planningQuality}
-        ${planningQualityReason}
-        ${completedAt}
-        <p class="locked-note">Historischer Eintrag - nur lesbar.</p>
-      </div>
+      </details>
     </article>
   `;
 }
@@ -1291,6 +1332,16 @@ window.addEventListener("pagehide", savePilotPeriod);
 pilotReviewForm.addEventListener("submit", savePilotReview);
 historyReloadButton.addEventListener("click", loadHistory);
 
+navLinks.forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    showAppPage(link.dataset.navPage, { updateHash: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+});
+window.addEventListener("hashchange", () => showAppPage(getRequestedPage()));
+
+showAppPage(getRequestedPage());
 setDefaultDateValues();
 savePilotPeriod();
 Promise.all([refreshData(), updateGoalLimitStatus()]);
