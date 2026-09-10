@@ -995,3 +995,23 @@ button {
     grid-column: auto;
   }
 }
+
+
+.goal-type-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin: 0.2rem 0 0.35rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+
+.goal-type-software {
+  color: var(--text);
+}

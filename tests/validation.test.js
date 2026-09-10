@@ -2,6 +2,7 @@ const assert = require("assert");
 const { validateGoalPayload } = require("../lib/validation");
 
 const validGoal = {
+  goalType: "general",
   date: "2026-08-20",
   title: "Validierung implementieren",
   specific: "Pflichtfelder prüfen.",
@@ -41,3 +42,7 @@ assert.strictEqual(invalidDeadline.isValid, false);
 assert.ok(invalidDeadline.fieldErrors.terminated);
 
 console.log("Goal validation tests: PASS");
+
+const invalidGoalType = validateGoalPayload({ ...validGoal, goalType: "invalid" });
+assert.strictEqual(invalidGoalType.isValid, false);
+assert.ok(invalidGoalType.fieldErrors.goalType);

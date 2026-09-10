@@ -20,7 +20,7 @@
         <a class="nav-link" href="#historie" data-nav-page="historie">Historie</a>
         <a class="nav-link" href="#info" data-nav-page="info">Info</a>
       </nav>
-      <span class="version-badge">v0.16.0</span>
+      <span class="version-badge">v0.17.0</span>
     </div>
   </header>
 
@@ -85,6 +85,16 @@
             </label>
           </div>
 
+
+          <label>
+            <span>Art des Ziels</span>
+            <select id="goal-type" name="goalType" required aria-describedby="goalType-error">
+              <option value="general">Allgemeines Tagesziel</option>
+              <option value="software">Softwareziel</option>
+            </select>
+            <span id="goalType-error" class="field-error" data-field-error="goalType" hidden></span>
+          </label>
+
           <label>
             <span>Aufgabe / Ziel</span>
             <input id="title" name="title" type="text" maxlength="160" required aria-describedby="title-error">
@@ -114,8 +124,8 @@
           <section class="acceptance-definition">
             <div class="acceptance-heading">
               <div>
-                <span>Acceptance Tests (optional)</span>
-                <p>Für Softwareziele vor der Umsetzung definieren: Ausgangszustand → Aktion → erwartetes Ergebnis.</p>
+                <span id="acceptance-tests-label">Acceptance Tests (optional)</span>
+                <p id="acceptance-tests-help">Für Softwareziele verpflichtend vor der Umsetzung definieren: Ausgangszustand → Aktion → erwartetes Ergebnis.</p>
               </div>
               <button id="add-acceptance-test" class="secondary-button" type="button">Test hinzufügen</button>
             </div>

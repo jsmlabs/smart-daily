@@ -1,4 +1,4 @@
-# SMART Daily 0.16.0
+# SMART Daily 0.17.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -392,3 +392,16 @@ Version 0.16.0 finalisiert die Informationsarchitektur vor dem geplanten 1.0.0-R
 - Wochen- und Pilot-Auswertungen besitzen eigene, klar abgegrenzte Ansichten.
 - Historische Ziele werden standardmässig kompakt dargestellt; SMART-Felder, Acceptance Tests, Reflexion und Planungsqualität lassen sich bei Bedarf aufklappen.
 - Die UI-Aufteilung ändert keine Geschäfts-, Berechnungs- oder Persistenzlogik und führt keine neue Dependency ein.
+
+
+## Version 0.17.0
+
+Version 0.17.0 closes the final functional concept gap before 1.0.0:
+
+- New goals explicitly distinguish between `Allgemeines Tagesziel` and `Softwareziel`.
+- Software goals require at least one complete Acceptance Test before they can be saved.
+- The requirement is enforced in both the UI and server-side validation.
+- General daily goals keep Acceptance Tests optional.
+- Existing historical goals without a goal type remain fully readable and unchanged.
+- Goal type is shown for newly created goals in the daily view and history.
+- No new persistence file or external dependency is introduced.

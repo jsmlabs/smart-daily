@@ -141,6 +141,7 @@ const { calculateDayClosureState, createDayClosure } = require("./lib/day-closur
 const { validatePlanningQualityPayload } = require("./lib/planning-quality");
 const { isCompletedGoal, validatePostCompletionMutationPayload } = require("./lib/historical-integrity");
 const { getDailyGoalLimitState } = require("./lib/daily-goal-limit");
+const { normalizeGoalType, validateSoftwareAcceptanceRequirement } = require("./lib/goal-type");
 
 app.get("/api/goals", async (req, res, next) => {
   try {
@@ -355,6 +356,12 @@ app.post("/api/goals", async (req, res, next) => {
       });
     }
 
+    const goalType = normalizeGoalType(req.body.goalType);
+    const acceptanceRequirementError = validateSoftwareAcceptanceRequirement(goalType, acceptanceTests);
+    if (acceptanceRequirementError) {
+      return res.status(400).json({ error: acceptanceRequirementError });
+    }
+
     const [goals, closures] = await Promise.all([readGoals(), readDayClosures()]);
 
     if (closures.some((closure) => closure.date === req.body.date.trim())) {
@@ -375,6 +382,7 @@ app.post("/api/goals", async (req, res, next) => {
 
     const goal = {
       id: crypto.randomUUID(),
+      goalType,
       date: req.body.date.trim(),
       title: req.body.title.trim(),
       specific: req.body.specific.trim(),

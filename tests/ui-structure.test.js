@@ -28,4 +28,8 @@ assert.match(app, /function showAppPage\(/, "Seitenumschaltung fehlt.");
 assert.match(app, /<details class="history-disclosure">/, "Historie ist nicht progressiv aufklappbar.");
 assert.match(app, /history\.pushState/, "Navigation aktualisiert den URL-Hash nicht.");
 
+assert.ok(html.includes('name="goalType"'), "Goal type selector must exist.");
+assert.ok(html.includes('value="software"'), "Software goal type must be selectable.");
+assert.ok(html.includes('Acceptance Tests (optional)'), "Acceptance-test guidance must remain visible.");
+
 console.log("UI structure tests: PASS");

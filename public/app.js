@@ -135,9 +135,13 @@ const acceptanceTestsError = document.getElementById("acceptance-tests-error");
 const goalLimitStatus = document.getElementById("goal-limit-status");
 const saveGoalButton = document.getElementById("save-goal-button");
 const goalDateInput = document.getElementById("date");
+const goalTypeInput = document.getElementById("goal-type");
+const acceptanceTestsLabel = document.getElementById("acceptance-tests-label");
+const acceptanceTestsHelp = document.getElementById("acceptance-tests-help");
 const DAILY_GOAL_LIMIT = 3;
 
 const goalFieldLabels = {
+  goalType: "Art des Ziels",
   date: "Datum",
   title: "Aufgabe / Ziel",
   specific: "S - Spezifisch",
@@ -216,6 +220,18 @@ function addAcceptanceTestEditor(values = {}) {
   acceptanceTestsEditor.appendChild(row);
 }
 
+function updateAcceptanceRequirementUi() {
+  const isSoftwareGoal = goalTypeInput?.value === "software";
+  if (acceptanceTestsLabel) {
+    acceptanceTestsLabel.textContent = isSoftwareGoal ? "Acceptance Tests (Pflicht für Softwareziele)" : "Acceptance Tests (optional)";
+  }
+  if (acceptanceTestsHelp) {
+    acceptanceTestsHelp.textContent = isSoftwareGoal
+      ? "Vor der Umsetzung mindestens einen Test definieren: Ausgangszustand → Aktion → erwartetes Ergebnis."
+      : "Optional definieren: Ausgangszustand → Aktion → erwartetes Ergebnis.";
+  }
+}
+
 function collectAcceptanceTests() {
   acceptanceTestsError.hidden = true;
   const tests = [...acceptanceTestsEditor.querySelectorAll(".acceptance-test-editor")].map((row) => ({
@@ -255,6 +271,16 @@ function renderAcceptanceTests(goal, mode = "display") {
       </div>
     </section>
   `;
+}
+
+const goalTypeLabels = {
+  general: "Allgemeines Tagesziel",
+  software: "Softwareziel"
+};
+
+function renderGoalType(goal) {
+  if (!goal.goalType || !goalTypeLabels[goal.goalType]) return "";
+  return `<span class="goal-type-badge goal-type-${escapeHtml(goal.goalType)}">${escapeHtml(goalTypeLabels[goal.goalType])}</span>`;
 }
 
 const statusLabels = {
@@ -701,8 +727,16 @@ async function createGoal(event) {
   }
 
   const formData = new FormData(form);
+  const goalType = formData.get("goalType").trim();
+  if (goalType === "software" && acceptanceTests.length === 0) {
+    acceptanceTestsError.textContent = "Für Softwareziele muss vor der Umsetzung mindestens ein vollständiger Acceptance Test definiert werden.";
+    acceptanceTestsError.hidden = false;
+    showMessage("Softwareziele benötigen mindestens einen Acceptance Test.", "error");
+    return;
+  }
 
   const payload = {
+    goalType,
     date: formData.get("date").trim(),
     title: formData.get("title").trim(),
     specific: formData.get("specific").trim(),
@@ -726,6 +760,7 @@ async function createGoal(event) {
     summaryWeekInput.value = getIsoWeekValue(payload.date);
     form.reset();
     acceptanceTestsEditor.innerHTML = "";
+    updateAcceptanceRequirementUi();
     clearValidationErrors();
     setDefaultDateValues();
     showMessage("Tagesziel wurde gespeichert.");
@@ -986,6 +1021,7 @@ function renderHistoryGoal(goal) {
             <h3>${escapeHtml(goal.title)}</h3>
           </div>
           <div class="history-summary-meta">
+            ${renderGoalType(goal)}
             ${goal.planningQuality ? `<span class="history-quality">Planung: ${escapeHtml(planningQualityLabels[goal.planningQuality] || goal.planningQuality)}</span>` : ""}
             <span class="status-badge status-${escapeHtml(goal.status)}">
               ${escapeHtml(statusLabels[goal.status] || goal.status)}
@@ -1033,6 +1069,7 @@ function renderGoals(goals, date) {
       <div class="goal-card-header">
         <div>
           <p class="goal-date">${escapeHtml(formatDate(goal.date))}</p>
+          ${renderGoalType(goal)}
           <h3>${escapeHtml(goal.title)}</h3>
         </div>
 
@@ -1345,3 +1382,8 @@ showAppPage(getRequestedPage());
 setDefaultDateValues();
 savePilotPeriod();
 Promise.all([refreshData(), updateGoalLimitStatus()]);
+
+if (goalTypeInput) {
+  goalTypeInput.addEventListener("change", updateAcceptanceRequirementUi);
+  updateAcceptanceRequirementUi();
+}
