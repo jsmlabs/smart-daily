@@ -199,12 +199,19 @@ function applyServerFieldErrors(fieldErrors = {}) {
   Object.entries(fieldErrors).forEach(([field, text]) => setFieldError(field, text));
 }
 
+function renumberAcceptanceTestEditors() {
+  [...acceptanceTestsEditor.querySelectorAll(".acceptance-test-editor")].forEach((row, index) => {
+    const title = row.querySelector("[data-acceptance-test-title]");
+    if (title) title.textContent = `${index + 1}. Acceptance Test`;
+  });
+}
+
 function addAcceptanceTestEditor(values = {}) {
   const row = document.createElement("div");
   row.className = "acceptance-test-editor";
   row.innerHTML = `
     <div class="acceptance-test-editor-heading">
-      <strong>Acceptance Test</strong>
+      <strong data-acceptance-test-title>Acceptance Test</strong>
       <button type="button" class="text-button" data-remove-acceptance-test>Entfernen</button>
     </div>
     <div class="grid three-columns">
@@ -216,8 +223,12 @@ function addAcceptanceTestEditor(values = {}) {
   row.querySelector('[data-acceptance-field="initialState"]').value = values.initialState || "";
   row.querySelector('[data-acceptance-field="action"]').value = values.action || "";
   row.querySelector('[data-acceptance-field="expectedResult"]').value = values.expectedResult || "";
-  row.querySelector("[data-remove-acceptance-test]").addEventListener("click", () => row.remove());
+  row.querySelector("[data-remove-acceptance-test]").addEventListener("click", () => {
+    row.remove();
+    renumberAcceptanceTestEditors();
+  });
   acceptanceTestsEditor.appendChild(row);
+  renumberAcceptanceTestEditors();
 }
 
 function updateAcceptanceRequirementUi() {
@@ -260,7 +271,7 @@ function renderAcceptanceTests(goal, mode = "display") {
         ${tests.map((test, index) => `
           <article class="acceptance-test-item">
             <div class="acceptance-test-title">
-              <strong>Test ${index + 1}</strong>
+              <strong>${index + 1}. Acceptance Test</strong>
               ${mode === "history" && test.result ? `<span class="test-result test-result-${escapeHtml(test.result)}">${test.result === "passed" ? "Bestanden" : "Nicht bestanden"}</span>` : ""}
             </div>
             <p><strong>Ausgangszustand:</strong> ${escapeHtml(test.initialState)}</p>
@@ -1106,7 +1117,7 @@ function renderCompletionControls(goal) {
           <p class="summary-rule">Bewerte alle Acceptance Tests vor dem Abschluss.</p>
           ${goal.acceptanceTests.map((test, index) => `
             <label class="acceptance-result-row">
-              <span>Test ${index + 1}</span>
+              <span>${index + 1}. Acceptance Test</span>
               <select data-test-result="${escapeHtml(test.id)}">
                 <option value="">Bitte auswählen</option>
                 <option value="passed">Bestanden</option>

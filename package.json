@@ -1,11 +1,11 @@
 {
   "name": "smart-daily",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Minimal SMART Daily MVP",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/daily-summary.test.js && node tests/weekly-summary.test.js && node tests/history.test.js && node tests/goals-api.test.js && node tests/validation.test.js && node tests/pilot-summary.test.js && node tests/pilot-review.test.js && node tests/acceptance-tests.test.js && node tests/day-closure.test.js && node tests/planning-quality.test.js && node tests/historical-integrity.test.js && node tests/daily-goal-limit.test.js && node tests/ui-structure.test.js && node tests/goal-type.test.js"
+    "test": "node tests/daily-summary.test.js && node tests/weekly-summary.test.js && node tests/history.test.js && node tests/goals-api.test.js && node tests/validation.test.js && node tests/pilot-summary.test.js && node tests/pilot-review.test.js && node tests/acceptance-tests.test.js && node tests/day-closure.test.js && node tests/planning-quality.test.js && node tests/historical-integrity.test.js && node tests/daily-goal-limit.test.js && node tests/ui-structure.test.js && node tests/goal-type.test.js && node tests/acceptance-test-numbering.test.js"
   },
   "dependencies": {
     "express": "^5.1.0"
