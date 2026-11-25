@@ -1,177 +1,148 @@
-# SMART Daily
+<div align="center">
+  <h1>SMART Daily</h1>
+  <p><strong>Plan with intent. Execute with focus. Review with evidence.</strong></p>
+  <p>A local-first workspace for measurable daily goals and objective progress tracking.</p>
+  <p>
+    <img src="https://img.shields.io/badge/version-1.1.1-161616?style=flat-square" alt="Version 1.1.1">
+    <img src="https://img.shields.io/badge/Node.js-22%2B-43853d?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22 or newer">
+    <img src="https://img.shields.io/badge/storage-local%20JSON-64748b?style=flat-square" alt="Local JSON storage">
+    <img src="https://img.shields.io/badge/interface-de--CH-64748b?style=flat-square" alt="Swiss German locale">
+  </p>
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#how-it-works">Workflow</a> ·
+    <a href="#evaluation">Evaluation</a> ·
+    <a href="docs/technical-reference.md">Technical reference</a> ·
+    <a href="RELEASE-NOTES.md">Release notes</a>
+  </p>
+</div>
 
-**Define small daily goals. Execute deliberately. Evaluate objectively.**
+---
 
-SMART Daily is a local, single-user web application for planning and evaluating up to three SMART goals per day. It combines acceptance criteria, immutable completion records and daily, weekly and pilot evaluations without requiring a database or cloud account.
+## Overview
 
-**Version:** 1.1.1 · **Runtime:** Node.js 22+ · **Interface:** German (de-CH)
+SMART Daily turns daily work into a repeatable cycle of planning, execution and evaluation. Instead of maintaining an unrestricted task list, define up to **three SMART goals per workday**, establish measurable criteria before starting, and record the outcome against those criteria.
+
+<p align="center">
+  <img src="docs/assets/daily-overview.webp" alt="SMART Daily showing three example goals and a weighted daily completion rate of 75 percent" width="100%">
+  <br>
+  <sub>Actual application, v1.1.1 · Synthetic example data · Daily overview (goal editor and day closure below).</sub>
+</p>
+
+| Capability | What it provides |
+| --- | --- |
+| **Focused planning** | A daily limit of three goals, five SMART criteria and explicit deadlines. |
+| **Acceptance tests** | Define initial state, action and expected result for software goals. |
+| **Objective evaluation** | Reached, partially reached or not reached; optional planning-quality feedback. |
+| **Progress over time** | Daily and weekly metrics, 14-day pilot reviews and read-only completion history. |
+| **Local ownership** | JSON persistence, serialized writes and rolling backups without a cloud account. |
 
 ## Quick start
 
-Requires [Node.js](https://nodejs.org/) 22 or newer, npm and a modern browser.
+**Requirements:** Node.js 22 or newer, npm, a modern browser and access to this private repository.
 
-```sh
+```bash
 git clone https://github.com/jsmlabs/smart-daily.git
 cd smart-daily
 npm ci
-npm test
 npm start
 ```
 
-Open **<http://127.0.0.1:3000>**. Stop the server with `Ctrl+C`. No external runtime service is required. The repository is private; cloning requires access.
+Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)**. No build step, separate database or external runtime service is required. Stop the server with `Ctrl+C`.
 
-## Workflow
+To verify the installation, run `npm test`. For an existing installation, back up the configured data directory before updating. See [upgrade and recovery](docs/technical-reference.md#local-data-and-recovery).
 
-| Step | What to do |
-| --- | --- |
-| 1. Plan | Select a workday and define a maximum of three goals using all five SMART criteria. |
-| 2. Specify | For software goals, define at least one acceptance test before implementation. Tests are optional for general goals. |
-| 3. Execute | Work towards the goal and its defined acceptance criteria. |
-| 4. Evaluate | Rate each acceptance test and close the goal as reached, partially reached or not reached. |
-| 5. Review | Optionally rate planning quality, close the workday and review weekly or pilot results. |
+## How it works
 
-SMART fields: **S** (Spezifisch), **M** (Messbar), **A** (Attraktiv), **R** (Realistisch), **T** (Terminiert). An acceptance test consists of initial state, action and expected result.
+```mermaid
+flowchart LR
+    A[Define goals] --> B[Set acceptance criteria]
+    B --> C[Execute]
+    C --> D[Evaluate outcomes]
+    D --> E[Close workday]
+    E --> F[Review progress]
+```
 
-### Application views
+The interface is in German (de-CH). Every goal defines the following criteria before execution:
+
+| SMART | Question to answer |
+| :---: | --- |
+| **S** — Spezifisch | What exactly will be achieved? |
+| **M** — Messbar | How will success be measured? |
+| **A** — Attraktiv | Why is this goal worthwhile? |
+| **R** — Realistisch | Is it feasible within the available resources? |
+| **T** — Terminiert | What is the deadline? |
+
+For software goals, at least one acceptance test is required before implementation. General goals can use tests optionally. Once evaluated, a goal cannot be edited or deleted through the API; a workday can be closed only after all its goals have been assessed.
+
+### Workspace
 
 | View | Purpose |
 | --- | --- |
-| Heute | Daily progress, saved goals, full-width goal form and day closure. |
-| Woche | ISO calendar week, daily results and aggregated weighted completion. |
-| Pilot | Date-range metrics, two-week comparison and qualitative review. |
-| Historie | Read-only completed goals, test results, reflections and planning quality. |
-| Info | Application version and local storage information. |
+| **Heute** | Plan, assess and close the current or selected workday. |
+| **Woche** | Compare daily outcomes and inspect the aggregated ISO-week result. |
+| **Pilot** | Evaluate a period, compare two weeks and finalize a 14-day pilot. |
+| **Historie** | Review completed goals, acceptance-test results and reflections. |
+| **Info** | View application version and storage information. |
 
-The daily form has no Markdown toolbar or live preview. Saved text supports a small, escaped Markdown subset, including emphasis, lists, code and HTTP(S) links. Form drafts survive collapsing and changing views, but not a browser reload.
+## Evaluation
 
-## Business rules
+Daily and weekly completion rates use a weighted score:
 
-- Every goal requires a valid date, title (up to 160 characters), goal type and all SMART fields. The deadline cannot be dated before the goal.
-- A goal starts as `Geplant`. Completion is irreversible; `Erreicht` requires all defined acceptance tests to pass. Failed tests allow `Teilweise erreicht` or `Nicht erreicht`.
-- Planning quality can be rated once after completion. Historical goal content cannot be edited or deleted through the API.
-- A day can be closed only when it has at least one goal and no planned goals. Closed days cannot accept new goals.
-- A final pilot review requires a 14-day period, an end date that has been reached, at least one assessed goal and no remaining planned goals. Final reviews cannot be changed; underlying days are not automatically frozen.
+| Outcome | Weight |
+| --- | ---: |
+| Erreicht — reached | 100% |
+| Teilweise erreicht — partially reached | 50% |
+| Nicht erreicht — not reached | 0% |
+| Geplant — planned | Excluded |
 
-### Evaluation metrics
+For example, one reached goal and one partially reached goal yield **75%**. A third planned goal does not affect the rate until assessed. Weekly rates aggregate all assessed goals rather than averaging daily percentages.
 
-| Metric | Calculation |
-| --- | --- |
-| Daily / weekly completion | `(reached + 0.5 × partially reached) / assessed goals × 100` |
-| Pilot achievement | `reached / assessed goals × 100` |
-| Pilot usage | `used weekdays / weekdays in period × 100` |
-
-Assessed goals exclude `Geplant`. Weekly completion uses all assessed goals in the week, not the mean of daily percentages. Percentages are rounded to whole numbers; the backend returns zero when the denominator is zero. Weekdays are Monday–Friday, without public-holiday adjustments.
+The pilot uses a separate strict achievement rate and weekday usage rate. See [metric definitions](docs/technical-reference.md#evaluation-metrics) for the formulas and edge cases.
 
 ## Architecture
 
-```text
-Browser (HTML / CSS / JavaScript)
-            │ HTTP / JSON
-       Express server
-            │
-   Validation & domain logic (lib/)
-            │
-   Serialized mutations + atomic writes
-            │
-      Local JSON + rolling backups
+```mermaid
+flowchart TD
+    UI[Browser · HTML / CSS / JavaScript] -->|Local HTTP / JSON| API[Express · server.js]
+    API --> Logic[Domain rules & validation · lib/]
+    Logic --> Store[Serialized JSON persistence]
+    Store --> Data[(Local JSON files)]
+    Store --> Backup[(Rolling backups)]
 ```
 
-```text
-smart-daily/
-├── lib/             Domain rules, validation, summaries and persistence
-├── public/          German UI, styling and safe Markdown renderer
-├── tests/           Unit, HTTP, persistence and browser regression suites
-├── server.js        Express entry point and API routes
-├── package.json     Runtime metadata and commands
-├── package-lock.json
-├── README.md
-└── RELEASE-NOTES.md
-```
-
-One direct runtime dependency: Express. No build step, frontend framework or external database.
-
-## Configuration
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP listening port (`0` selects a free port). |
-| `HOST` | `127.0.0.1` | Listening interface; keep loopback for local use. |
-| `SMART_DAILY_DATA_DIR` | `<project>/data` | Absolute or relative local data directory. |
-
-PowerShell example:
-
-```powershell
-$env:PORT = '3100'
-$env:SMART_DAILY_DATA_DIR = 'C:\SMART-Daily\data'
-npm start
-```
-
-Environment variables are read from the process; `.env` files are not automatically loaded.
-
-## Local data and recovery
-
-| File | Contents |
+| Layer | Location |
 | --- | --- |
-| `data/goals.json` | Goals, acceptance tests and completion metadata |
-| `data/day-closures.json` | Workday closure records |
-| `data/pilot-reviews.json` | Qualitative pilot reviews |
-| `data/backups/` | Previous persisted version of each modified JSON file |
+| Interface | [`public/`](public/) |
+| API | [`server.js`](server.js) |
+| Domain and persistence | [`lib/`](lib/) |
+| Regression tests | [`tests/`](tests/) |
+| Documentation | [`docs/`](docs/) |
 
-Data is created locally as needed and is excluded from Git. Mutations are serialized within one server process; writes use uniquely named temporary files and atomic replacement. The previous file is retained before replacement. A corrupt primary file, or a missing primary with an existing backup, is not silently reset.
-
-**Upgrade:** Stop the server, copy the entire configured data directory to a safe location, update the source (`git pull --ff-only origin main` in an existing clean checkout), run `npm ci` and `npm test`, then restart. No data migration is required for 1.1.x.
-
-**Recovery:** Stop the server, keep copies of both the current primary and backup, inspect the backup as valid JSON, then copy the selected backup over its corresponding primary file. Restart only after verifying the restored file. A rolling local backup is not a replacement for separate backups. Never run multiple server processes against the same data directory.
-
-## API reference
-
-The API is local JSON over HTTP. POST requests require `Content-Type: application/json` and a JSON object. Date inputs use `YYYY-MM-DD`, week inputs `YYYY-Www`, and deadline inputs include a time.
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| GET | `/api/goals?date=YYYY-MM-DD` | Goals for a day (omit date for all goals) |
-| POST | `/api/goals` | Create a goal |
-| POST | `/api/goals/:id/complete` | Complete a goal |
-| POST | `/api/goals/:id/planning-quality` | Save planning quality |
-| GET | `/api/daily-summary?date=…` | Daily evaluation |
-| GET | `/api/weekly-summary?week=…` | Weekly evaluation |
-| GET / POST | `/api/day-closure` | Read closure by date / close a day |
-| GET | `/api/pilot-summary?startDate=…&endDate=…` | Pilot metrics |
-| GET / POST | `/api/pilot-review` | Read review by range / save review |
-| GET | `/api/history` | Completed goals grouped by date |
-
-Validation errors use HTTP 400; conflicting state uses 409. Unknown resources return 404, unsupported media types 415, oversized payloads 413 and blocked local-access requests 403. Error responses contain an `error` string and optionally field-specific details.
+Built with Node.js, Express and vanilla JavaScript. Express is the only direct runtime dependency.
 
 ## Development and verification
 
-```sh
+```bash
 npm test
 npm audit --omit=dev
 ```
 
-`npm test` runs 21 regression scripts, including real HTTP requests, concurrent writes, validation, frontend state and a restart lifecycle. Tests use isolated temporary data, not personal goals.
+The test command runs 21 regression scripts covering business rules, real HTTP requests, parallel writes, frontend state and persistence after server restart. Optional Chromium tests are documented in the [technical reference](docs/technical-reference.md#development-and-verification).
 
-Optional Chromium checks (Python and Playwright are test-only):
+The [v1.1.1 verification record](RELEASE-NOTES.md#verification-record-2026-11-25) distinguishes passed tests from outstanding checks. A successful test run is not a security certification.
 
-```sh
-python -m pip install playwright
-python -m playwright install chromium
-python tests/ui-browser.py
-python tests/frontend-browser.py
-```
+## Data and privacy
 
-`ui-browser.py` loads actual assets with synthetic API responses. `frontend-browser.py` exercises browser-to-server HTTP. `CHROMIUM_PATH` can select an installed Chromium executable. See [release notes](RELEASE-NOTES.md) for the actual verification results and outstanding checks.
+By default, the server listens on `127.0.0.1:3000`, and the application stores its records in the ignored `data/` directory. SMART Daily is intended for a trusted local user and one server process per data directory. It is **not** designed for public network exposure or multi-user operation.
 
-## Security and scope
+| Documentation | Topics |
+| --- | --- |
+| [Technical reference](docs/technical-reference.md) | Business rules, metrics, configuration, recovery, HTTP API and security scope |
+| [Release notes](RELEASE-NOTES.md) | Changes, verification evidence and known limitations |
 
-SMART Daily is designed for a trusted local user. Default loopback access checks reject arbitrary Host headers, cross-origin API requests with an Origin header are denied, and API responses are marked non-cacheable. These protections complement input validation; they are not authentication. The service does not support untrusted network exposure, multi-user isolation or multi-process storage. A manually configured non-loopback `HOST` bypasses the default loopback Host restriction and must not be used as a public deployment. Do not commit personal records or credentials.
+---
 
-No automatic tagging, release publication or release-policy automation is configured on `main`.
-
-## Release history
-
-- **1.1.1** — repository documentation, local request hardening, title validation and private-file exclusion.
-- **1.1.0** — reliability update: serialized persistence, backend and frontend validation, responsive daily workflow and regression coverage; follow-up UI fix restores full-width sections and removes input previews.
-- **1.0.1 and earlier** — SMART workflows, acceptance tests, historical integrity, daily limits, planning quality and pilot evaluation.
-
-Detailed historical commits remain available in [Git history](https://github.com/jsmlabs/smart-daily/commits/main/).
+<div align="center">
+  <sub>SMART Daily · <a href="https://github.com/jsmlabs">JSM Labs</a> · <a href="https://github.com/jsmlabs/smart-daily/commits/main/">Commit history</a></sub>
+</div>
