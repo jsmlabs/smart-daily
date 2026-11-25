@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { once } = require("node:events");
+const http = require("node:http");
 const { spawn } = require("node:child_process");
 
 const goal = { goalType: "general", date: "2020-02-29", title: "Test", specific: "S", measurable: "M",
@@ -37,6 +38,27 @@ async function main() {
       await post("/day-closure", 400, { date });
       await post("/goals", 400, { ...goal, date });
     }
+    // Node fetch may rewrite Host; use a raw HTTP request to exercise the real header.
+    const rebindingResponse = await new Promise((resolve, reject) => {
+      http.get(base + "/goals", { headers: { Host: "untrusted.example" } }, (res) => {
+        res.resume();
+        res.once("end", () => resolve(res.statusCode));
+      }).once("error", reject);
+    });
+    assert.equal(rebindingResponse, 403);
+    checks++;
+    await request("/goals", 403, { headers: { Origin: "https://untrusted.example" } });
+    await request("/goals", 403, { headers: { Origin: "null" } });
+    await request("/goals", 200, { headers: { Origin: new URL(base).origin } });
+    await request("/goals", 403, { ...raw(JSON.stringify(goal)), headers: { "Content-Type": "application/json", Origin: "https://untrusted.example" } });
+    const protectedResponse = await fetch(base + "/goals");
+    assert.equal(protectedResponse.headers.get("cache-control"), "no-store");
+    assert.equal(protectedResponse.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(protectedResponse.headers.get("x-frame-options"), "DENY");
+    assert.equal(protectedResponse.headers.get("referrer-policy"), "no-referrer");
+    await protectedResponse.json();
+    const overlong = await post("/goals", 400, { ...goal, title: "x".repeat(161) });
+    assert.ok(overlong.fieldErrors.title);
     await request("/goals?date=", 400);
     await request("/goals?date=2020-02-29&date=2020-02-28", 400);
     await request("/weekly-summary?week=2021-W53", 400);

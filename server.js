@@ -20,6 +20,31 @@ const completionStatuses = new Set([
   "not_completed"
 ]);
 
+// The default local service must not answer requests addressed to arbitrary DNS names.
+app.use((req, res, next) => {
+  const host = req.get("host") || "";
+  const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/i;
+  const loopbackBinding = ["127.0.0.1", "localhost", "::1"].includes(HOST.toLowerCase());
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("X-Frame-Options", "DENY");
+  res.set("Referrer-Policy", "no-referrer");
+  if (/^\/api(?:\/|$)/i.test(req.path)) {
+    res.set("Cache-Control", "no-store");
+  }
+  if (loopbackBinding && !localHost.test(host)) {
+    return res.status(403).json({ error: "Untrusted Host header." });
+  }
+  next();
+});
+app.use("/api", (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin !== undefined) {
+    let expected;
+    try { expected = new URL(`http://${req.get("host")}`).origin; } catch { /* Invalid authority. */ }
+    if (origin !== expected) return res.status(403).json({ error: "Cross-origin API request denied." });
+  }
+  next();
+});
 app.use(express.json());
 app.use("/api", (req, res, next) => {
   if (req.method === "POST") {

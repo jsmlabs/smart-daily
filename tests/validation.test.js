@@ -28,6 +28,9 @@ const whitespace = validateGoalPayload({ ...validGoal, specific: "   \t  " });
 assert.strictEqual(whitespace.isValid, false);
 assert.ok(whitespace.fieldErrors.specific);
 
+assert.equal(validateGoalPayload({ ...validGoal, title: "a".repeat(160) }).isValid, true);
+assert.ok(validateGoalPayload({ ...validGoal, title: "a".repeat(161) }).fieldErrors.title);
+
 const multipleMissing = validateGoalPayload({ ...validGoal, title: "", measurable: "   " });
 assert.strictEqual(multipleMissing.isValid, false);
 assert.ok(multipleMissing.fieldErrors.title);
