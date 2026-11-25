@@ -6,7 +6,7 @@ const { spawnSync } = require('node:child_process');
 const { render } = require('../public/markdown.js');
 
 const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
-const bootstrap = source.indexOf('\ninitializeMarkdownEditors(form);');
+const bootstrap = source.indexOf('\nconst goalComposer =');
 assert.ok(bootstrap > 0);
 function harness() {
   const elements = new Map();

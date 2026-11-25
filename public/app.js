@@ -265,7 +265,6 @@ function addAcceptanceTestEditor(values = {}) {
     renumberAcceptanceTestEditors();
   });
   acceptanceTestsEditor.appendChild(row);
-  initializeMarkdownEditors(row);
   renumberAcceptanceTestEditors();
   if (!Object.keys(values).length) row.querySelector("textarea")?.focus();
 }
@@ -878,8 +877,6 @@ async function createGoal(event) {
     if (summaryDateInput.value === selectedDay) summaryDateInput.value = payload.date;
     if (summaryWeekInput.value === selectedWeek) summaryWeekInput.value = getIsoWeekValue(payload.date);
     form.reset();
-    form.querySelectorAll(".markdown-preview").forEach((preview) => { preview.hidden = true; preview.innerHTML = ""; });
-    form.querySelectorAll(".markdown-preview-toggle").forEach((button) => { button.textContent = "Vorschau"; button.setAttribute("aria-pressed", "false"); });
     acceptanceTestsEditor.innerHTML = "";
     updateAcceptanceRequirementUi();
     clearValidationErrors();
@@ -1225,7 +1222,6 @@ function renderGoals(goals, date) {
     </article>
   `).join("");
 
-  initializeMarkdownEditors(goalsContainer);
   bindCompletionControls();
   bindPlanningQualityControls();
 }
@@ -1473,42 +1469,6 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
-// Non-destructive Markdown preview: the original textarea remains the source of truth.
-function initializeMarkdownEditors(container) {
-  container.querySelectorAll("textarea:not([data-markdown-ready])").forEach((textarea) => {
-    textarea.dataset.markdownReady = "true";
-    const toolbar = document.createElement("div");
-    toolbar.className = "markdown-toolbar";
-    const hint = document.createElement("span");
-    hint.className = "markdown-hint";
-    hint.textContent = "Markdown: **fett**, *kursiv*, - Liste";
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "markdown-preview-toggle";
-    button.textContent = "Vorschau";
-    button.setAttribute("aria-pressed", "false");
-    const preview = document.createElement("div");
-    preview.className = "markdown-preview markdown-content";
-    preview.hidden = true;
-    preview.setAttribute("aria-live", "polite");
-    toolbar.append(hint, button);
-    textarea.insertAdjacentElement("afterend", toolbar);
-    toolbar.insertAdjacentElement("afterend", preview);
-    button.addEventListener("click", () => {
-      const show = preview.hidden;
-      preview.hidden = !show;
-      button.textContent = show ? "Vorschau schliessen" : "Vorschau";
-      button.setAttribute("aria-pressed", String(show));
-      if (show) preview.innerHTML = SmartMarkdown.render(textarea.value) || '<p class="markdown-empty">Noch kein Text eingegeben.</p>';
-    });
-    textarea.addEventListener("input", () => {
-      if (!preview.hidden) preview.innerHTML = SmartMarkdown.render(textarea.value) || '<p class="markdown-empty">Noch kein Text eingegeben.</p>';
-    });
-  });
-}
-
-initializeMarkdownEditors(form);
-initializeMarkdownEditors(pilotReviewForm);
 const goalComposer = document.getElementById("goal-composer");
 let composerHasDraft = false;
 form.addEventListener("reset", () => { composerHasDraft = false; });

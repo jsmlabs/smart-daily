@@ -28,34 +28,42 @@
   <main class="page" id="main-content" tabindex="-1">
     <section class="app-page" data-page="heute" aria-labelledby="heute-title">
       <header class="page-header page-header-compact">
-        <div>
-          <p class="eyebrow">ARBEITSBEREICH</p>
-          <h1 id="heute-title">Tagesziele</h1>
-          <p class="intro">Planen, durchführen, objektiv auswerten.</p>
-        </div>
-        <label class="summary-date-control">
-          <span>Arbeitstag</span>
-          <input id="summary-date" type="date">
-        </label>
+        <p class="eyebrow">HEUTE</p>
+        <h1 id="heute-title">Tagesziele klar definieren und abschliessen</h1>
+        <p class="intro">Planen, durchführen, objektiv auswerten.</p>
       </header>
 
-      <section class="panel daily-overview-panel" aria-label="Tagesfortschritt">
+      <section class="panel daily-overview-panel" aria-labelledby="daily-overview-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TAGESAUSWERTUNG</p>
+            <h2 id="daily-overview-title">Tagesfortschritt</h2>
+          </div>
+          <label class="summary-date-control">
+            <span>Arbeitstag</span>
+            <input id="summary-date" type="date">
+          </label>
+        </div>
         <div id="daily-summary" class="daily-summary" aria-live="polite"></div>
       </section>
 
       <div id="message" class="message workspace-message" role="status" hidden></div>
-      <div class="daily-workspace">
-
       <section class="panel goals-panel">
         <div class="section-heading">
           <div>
-            <h2>Geplante &amp; bewertete Ziele</h2>
+            <p class="eyebrow">GESPEICHERTE ZIELE</p>
+            <h2>Tagesziele</h2>
           </div>
           <button id="reload-button" class="secondary-button" type="button">Neu laden</button>
         </div>
         <div id="goals" class="goals"></div>
-        <details id="goal-composer" class="goal-composer">
-          <summary class="composer-summary"><span><strong>Neues Ziel</strong><small>SMART-Kriterien definieren</small></span></summary>
+      </section>
+
+      <section class="panel composer-panel" aria-label="Neues Tagesziel">
+        <details id="goal-composer" class="goal-composer" open>
+          <summary class="composer-summary">
+            <span><span class="eyebrow">NEUES TAGESZIEL</span><strong>Ziel definieren</strong></span>
+          </summary>
           <div class="composer-body">
         <div id="goal-limit-status" class="goal-limit-status" aria-live="polite">
           <strong>0 / 3 Ziele</strong>
@@ -91,7 +99,6 @@
             <input id="title" name="title" type="text" maxlength="160" required aria-describedby="title-error">
             <span id="title-error" class="field-error" data-field-error="title" hidden></span>
           </label>
-          <div class="grid two-columns smart-editor-grid">
           <label>
             <span>S - Spezifisch</span>
             <textarea id="specific" name="specific" rows="3" required aria-describedby="specific-error"></textarea>
@@ -112,8 +119,6 @@
             <textarea id="realistic" name="realistic" rows="3" required aria-describedby="realistic-error"></textarea>
             <span id="realistic-error" class="field-error" data-field-error="realistic" hidden></span>
           </label>
-
-          </div>
           <section class="acceptance-definition">
             <div class="acceptance-heading">
               <div>
@@ -140,7 +145,6 @@
         </div>
         <div id="day-closure" class="day-closure" aria-live="polite"></div>
       </section>
-      </div>
     </section>
 
     <section class="app-page" data-page="woche" aria-labelledby="woche-title" hidden>

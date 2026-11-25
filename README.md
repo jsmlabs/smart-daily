@@ -468,8 +468,8 @@ Validation: `npm test` includes `tests/frontend-state.test.js`, which executes f
 
 ### Phase 4 – UI/UX refinement
 
-- The daily workspace uses a responsive overview and a dedicated closure panel. All five daily KPIs appear once; the closure panel shows assessed/total goals.
-- The goal composer and saved goal details use native keyboard-accessible disclosures. A fresh composer adopts the selected day; an edited draft retains its own date and inputs while switching views or collapsing the form. Drafts are not persisted across reloads.
+- The daily workspace uses four stacked full-width panels for progress, saved goals, goal creation and closure. All five daily KPIs appear once; the closure panel shows assessed/total goals.
+- The goal composer (open by default) and saved goal details use native keyboard-accessible disclosures. Input fields have no Markdown help or live preview; stored content retains safe Markdown rendering. A fresh composer adopts the selected day; an edited draft retains its own date and inputs while switching views or collapsing the form. Drafts are not persisted across reloads.
 - Goal, day and pilot finalization require explicit confirmation. Existing backend validation and mutation locks still apply.
 - Status labels, contrast, focus outlines, disabled states, a skip link and reduced-motion support improve accessibility. No new runtime dependencies or storage changes.
 - `npm test` runs the existing regression suites. `python tests/ui-browser.py` optionally checks the actual UI assets in Chromium with synthetic API responses (Python Playwright and Chromium required); it is not an HTTP end-to-end test. `python tests/frontend-browser.py` remains the HTTP browser regression entry point.

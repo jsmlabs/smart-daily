@@ -32,7 +32,7 @@ async def run(browser, url):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     await page.goto(url)
-    await page.locator("#goal-composer > summary").click()
+    await expect(page.locator("#goal-form")).to_be_visible()
     save = page.locator('#save-goal-button')
     await expect(save).to_be_enabled()
     await page.locator('#terminated').fill('2026-12-01T14:45')

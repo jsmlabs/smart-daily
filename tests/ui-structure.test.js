@@ -32,7 +32,9 @@ assert.ok(html.includes('name="goalType"'), "Goal type selector must exist.");
 assert.ok(html.includes('value="software"'), "Software goal type must be selectable.");
 assert.ok(html.includes('Acceptance Tests (optional)'), "Acceptance-test guidance must remain visible.");
 
-assert.match(html, /<details id="goal-composer" class="goal-composer">/);
+assert.match(html, /<details id="goal-composer" class="goal-composer" open>/);
+assert.match(html, /class="panel composer-panel"/);
+assert.doesNotMatch(html, /daily-workspace|smart-editor-grid/);
 assert.match(html, /id="message" class="message workspace-message" role="status"/);
 assert.match(html, /class="skip-link"/);
 assert.match(app, /<details class="goal-disclosure">/);

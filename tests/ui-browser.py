@@ -39,15 +39,17 @@ async def run(browser):
     await page.add_script_tag(content=(ROOT/'public/app.js').read_text())
     await page.locator('#summary-date').fill('2026-11-25')
     await expect(page.locator('.goal-card-summary')).to_contain_text('Testziel')
-    await expect(page.locator('#goal-composer')).not_to_have_attribute('open','')
-    await expect(page.locator('#goal-form')).not_to_be_visible()
+    await expect(page.locator('#goal-form')).to_be_visible()
+    await expect(page.locator('.markdown-toolbar, .markdown-hint, .markdown-preview-toggle, .markdown-preview')).to_have_count(0)
     await expect(page.locator('[data-completion-panel]')).not_to_be_visible()
     await expect(page.locator('[data-close-day]')).to_be_disabled()
     await expect(page.locator('.summary-rate')).to_have_text('–')
     await expect(page.locator('.summary-progress')).to_have_attribute('role','progressbar')
-    print('PASS: compact initial state, meaningful empty rate, blocked closure',flush=True)
+    print('PASS: open full-width composer, meaningful empty rate, blocked closure',flush=True)
     summary=page.locator('#goal-composer > summary')
     await summary.focus(); await page.keyboard.press('Enter')
+    await expect(page.locator('#goal-form')).not_to_be_visible()
+    await page.keyboard.press('Enter')
     await expect(page.locator('#goal-form')).to_be_visible()
     await expect(page.locator('#date')).to_have_value('2026-11-25')
     await page.locator('#title').fill('Entwurf')
@@ -75,10 +77,12 @@ async def run(browser):
     await summary.click()
     await page.locator('#add-acceptance-test').click()
     await expect(page.locator('.acceptance-test-editor')).to_be_visible()
+    await expect(page.locator('.markdown-toolbar, .markdown-hint, .markdown-preview-toggle, .markdown-preview')).to_have_count(0)
     await summary.click()
     for width in (1440, 768, 390, 320):
         await page.set_viewport_size({'width':width,'height':900})
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow at {width}'
+        assert await page.evaluate('''() => { const panels = [...document.querySelectorAll('[data-page=heute] > .panel')]; const boxes = panels.map(p => p.getBoundingClientRect()); return boxes.length === 4 && boxes.every((b, i) => Math.abs(b.width - boxes[0].width) < 1 && (i === 0 || b.top >= boxes[i-1].bottom)); }'''), f'panels not stacked at {width}'
         await summary.click()
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'composer overflow at {width}'
         await summary.click()
@@ -86,6 +90,8 @@ async def run(browser):
     print('PASS: no horizontal page overflow at 1440, 768, 390 and 320 px; no uncaught page errors',flush=True)
     if os.environ.get('UI_SCREENSHOT'):
         await page.set_viewport_size({'width':1440,'height':900})
+        await summary.click()
+        await page.evaluate('document.activeElement?.blur(); window.scrollTo(0, 0)')
         await page.screenshot(path=os.environ['UI_SCREENSHOT'],full_page=True)
     await page.close()
 
