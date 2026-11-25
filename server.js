@@ -1,15 +1,17 @@
 const express = require("express");
-const fs = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
+const { createJsonStore } = require("./lib/json-store");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
+const HOST = process.env.HOST || "127.0.0.1";
+app.disable("x-powered-by");
 
-const dataDirectory = path.join(__dirname, "data");
-const dataFile = path.join(dataDirectory, "goals.json");
-const pilotReviewsFile = path.join(dataDirectory, "pilot-reviews.json");
-const dayClosuresFile = path.join(dataDirectory, "day-closures.json");
+const dataDirectory = process.env.SMART_DAILY_DATA_DIR
+  ? path.resolve(process.env.SMART_DAILY_DATA_DIR)
+  : path.join(__dirname, "data");
+const store = createJsonStore(dataDirectory);
 const publicDirectory = path.join(__dirname, "public");
 
 const completionStatuses = new Set([
@@ -19,104 +21,30 @@ const completionStatuses = new Set([
 ]);
 
 app.use(express.json());
+app.use("/api", (req, res, next) => {
+  if (req.method === "POST") {
+    if (!req.is("application/json")) {
+      return res.status(415).json({ error: "Content-Type must be application/json." });
+    }
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ error: "Request body must be a JSON object." });
+    }
+  }
+  next();
+});
 app.use(express.static(publicDirectory));
 
-async function ensureDataFile() {
-  await fs.mkdir(dataDirectory, { recursive: true });
+const ensureDataFile = () => store.initialize("goals.json");
+const readGoals = () => store.read("goals.json");
+const writeGoals = (goals) => store.write("goals.json", goals);
+const readPilotReviews = () => store.read("pilot-reviews.json");
+const writePilotReviews = (reviews) => store.write("pilot-reviews.json", reviews);
+const readDayClosures = () => store.read("day-closures.json");
+const writeDayClosures = (closures) => store.write("day-closures.json", closures);
 
-  try {
-    await fs.access(dataFile);
-  } catch {
-    await fs.writeFile(dataFile, "[]\n", "utf8");
-  }
-}
-
-async function readGoals() {
-  await ensureDataFile();
-
-  let raw;
-  try {
-    raw = await fs.readFile(dataFile, "utf8");
-  } catch (error) {
-    throw new Error(`Unable to read data file: ${error.message}`);
-  }
-
-  try {
-    const goals = JSON.parse(raw);
-
-    if (!Array.isArray(goals)) {
-      throw new Error("Root value must be an array.");
-    }
-
-    return goals;
-  } catch (error) {
-    throw new Error(`Invalid goals.json: ${error.message}`);
-  }
-}
-
-async function writeGoals(goals) {
-  const serialized = `${JSON.stringify(goals, null, 2)}\n`;
-  const temporaryFile = `${dataFile}.tmp`;
-
-  await fs.writeFile(temporaryFile, serialized, "utf8");
-  await fs.rename(temporaryFile, dataFile);
-}
-
-async function readPilotReviews() {
-  await fs.mkdir(dataDirectory, { recursive: true });
-
-  try {
-    await fs.access(pilotReviewsFile);
-  } catch {
-    return [];
-  }
-
-  const raw = await fs.readFile(pilotReviewsFile, "utf8");
-  const reviews = JSON.parse(raw);
-
-  if (!Array.isArray(reviews)) {
-    throw new Error("Invalid pilot-reviews.json: Root value must be an array.");
-  }
-
-  return reviews;
-}
-
-async function writePilotReviews(reviews) {
-  await fs.mkdir(dataDirectory, { recursive: true });
-  const serialized = `${JSON.stringify(reviews, null, 2)}\n`;
-  const temporaryFile = `${pilotReviewsFile}.tmp`;
-
-  await fs.writeFile(temporaryFile, serialized, "utf8");
-  await fs.rename(temporaryFile, pilotReviewsFile);
-}
-
-async function readDayClosures() {
-  await fs.mkdir(dataDirectory, { recursive: true });
-
-  try {
-    await fs.access(dayClosuresFile);
-  } catch {
-    return [];
-  }
-
-  const raw = await fs.readFile(dayClosuresFile, "utf8");
-  const closures = JSON.parse(raw);
-
-  if (!Array.isArray(closures)) {
-    throw new Error("Invalid day-closures.json: Root value must be an array.");
-  }
-
-  return closures;
-}
-
-async function writeDayClosures(closures) {
-  await fs.mkdir(dataDirectory, { recursive: true });
-  const serialized = `${JSON.stringify(closures, null, 2)}\n`;
-  const temporaryFile = `${dayClosuresFile}.tmp`;
-
-  await fs.writeFile(temporaryFile, serialized, "utf8");
-  await fs.rename(temporaryFile, dayClosuresFile);
-}
+// One queue across all files: closure checks and goal mutations must be ordered together.
+const serialized = (handler) => (req, res, next) =>
+  store.run(() => handler(req, res, next));
 
 function validateCompletionPayload(body) {
   if (!completionStatuses.has(body.status)) {
@@ -134,6 +62,7 @@ const { calculateDailySummary, calculateWeeklySummary, parseIsoWeek } = require(
 const { calculateHistory } = require("./lib/history");
 const { filterGoalsByDate, isValidDateValue } = require("./lib/goals");
 const { validateGoalPayload } = require("./lib/validation");
+const { localDateValue } = require("./lib/date-validation");
 const { calculatePilotSummary, isStandardTwoWeekPilot } = require("./lib/pilot");
 const { validatePilotReviewPayload, upsertPilotReview } = require("./lib/pilot-review");
 const { normalizeAcceptanceTests, validateAcceptanceTestResults, allAcceptanceTestsPassed } = require("./lib/acceptance-tests");
@@ -145,18 +74,16 @@ const { normalizeGoalType, validateSoftwareAcceptanceRequirement } = require("./
 
 app.get("/api/goals", async (req, res, next) => {
   try {
-    const goals = await readGoals();
-    const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
-
-    if (!date) {
-      return res.json({ goals });
+    if (req.query.date === undefined) {
+      return res.json({ goals: await readGoals() });
     }
+    const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
 
     if (!isValidDateValue(date)) {
       return res.status(400).json({ error: "Query parameter 'date' must contain a valid date." });
     }
 
-    res.json({ goals: filterGoalsByDate(goals, date) });
+    res.json({ goals: filterGoalsByDate(await readGoals(), date) });
   } catch (error) {
     next(error);
   }
@@ -166,7 +93,7 @@ app.get("/api/daily-summary", async (req, res, next) => {
   try {
     const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())) {
+    if (!isValidDateValue(date)) {
       return res.status(400).json({ error: "Query parameter 'date' must contain a valid date." });
     }
 
@@ -231,7 +158,7 @@ app.get("/api/pilot-review", async (req, res, next) => {
   }
 });
 
-app.post("/api/pilot-review", async (req, res, next) => {
+app.post("/api/pilot-review", serialized(async (req, res, next) => {
   try {
     const startDate = typeof req.body.startDate === "string" ? req.body.startDate.trim() : "";
     const endDate = typeof req.body.endDate === "string" ? req.body.endDate.trim() : "";
@@ -260,6 +187,19 @@ app.post("/api/pilot-review", async (req, res, next) => {
       return res.status(400).json({ error: "Ein finaler Pilotabschluss ist nur für einen zusammenhängenden Zeitraum von 14 Kalendertagen möglich." });
     }
 
+    if (wantsFinalClosure) {
+      if (endDate > localDateValue()) {
+        return res.status(400).json({ error: "Ein Pilot kann nicht vor seinem Enddatum abgeschlossen werden." });
+      }
+      const periodGoals = (await readGoals()).filter(goal => goal.date >= startDate && goal.date <= endDate);
+      if (!periodGoals.some(goal => completionStatuses.has(goal.status))) {
+        return res.status(400).json({ error: "Ein Pilot benötigt mindestens ein bewertetes Ziel für den finalen Abschluss." });
+      }
+      if (periodGoals.some(goal => goal.status === "planned")) {
+        return res.status(409).json({ error: "Alle geplanten Pilotziele müssen vor dem finalen Abschluss bewertet werden." });
+      }
+    }
+
     const now = new Date().toISOString();
     const review = {
       startDate,
@@ -279,9 +219,9 @@ app.post("/api/pilot-review", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-app.get("/api/day-closure", async (req, res, next) => {
+app.get("/api/day-closure", serialized(async (req, res, next) => {
   try {
     const date = typeof req.query.date === "string" ? req.query.date.trim() : "";
 
@@ -294,9 +234,9 @@ app.get("/api/day-closure", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-app.post("/api/day-closure", async (req, res, next) => {
+app.post("/api/day-closure", serialized(async (req, res, next) => {
   try {
     const date = typeof req.body.date === "string" ? req.body.date.trim() : "";
 
@@ -327,7 +267,7 @@ app.post("/api/day-closure", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
 app.get("/api/history", async (req, res, next) => {
   try {
@@ -338,7 +278,7 @@ app.get("/api/history", async (req, res, next) => {
   }
 });
 
-app.post("/api/goals", async (req, res, next) => {
+app.post("/api/goals", serialized(async (req, res, next) => {
   try {
     const validation = validateGoalPayload(req.body);
 
@@ -412,9 +352,9 @@ app.post("/api/goals", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-app.post("/api/goals/:id/complete", async (req, res, next) => {
+app.post("/api/goals/:id/complete", serialized(async (req, res, next) => {
   try {
     const goals = await readGoals();
     const goal = goals.find((item) => item.id === req.params.id);
@@ -474,9 +414,9 @@ app.post("/api/goals/:id/complete", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-app.post("/api/goals/:id/planning-quality", async (req, res, next) => {
+app.post("/api/goals/:id/planning-quality", serialized(async (req, res, next) => {
   try {
     const mutationValidation = validatePostCompletionMutationPayload(req.body, [
       "planningQuality",
@@ -519,7 +459,7 @@ app.post("/api/goals/:id/planning-quality", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
 
 app.all("/api/goals/:id", async (req, res, next) => {
@@ -549,19 +489,41 @@ app.all("/api/goals/:id", async (req, res, next) => {
   }
 });
 
-app.use((error, req, res, next) => {
-  console.error(error);
+app.use("/api", (req, res) => res.status(404).json({ error: "API endpoint not found." }));
 
-  res.status(500).json({
-    error: error.message || "Internal server error."
-  });
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const clientErrors = {
+    "entity.parse.failed": [400, "Invalid JSON request body."],
+    "entity.too.large": [413, "Request body too large."],
+    "encoding.unsupported": [415, "Unsupported request encoding."],
+    "charset.unsupported": [415, "Unsupported request charset."],
+    "request.aborted": [400, "Request aborted."],
+    "request.size.invalid": [400, "Invalid request size."]
+  };
+  const clientError = Object.hasOwn(clientErrors, error.type) ? clientErrors[error.type] : null;
+  if (clientError) return res.status(clientError[0]).json({ error: clientError[1] });
+  if (error instanceof URIError && error.status === 400) {
+    return res.status(400).json({ error: "Invalid request URL." });
+  }
+  console.error(error);
+  res.status(500).json({ error: "Internal server error." });
 });
 
 if (require.main === module) {
-  ensureDataFile()
+  Promise.resolve().then(() => {
+    if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535 || process.env.PORT === "") {
+      throw new Error("PORT must be an integer between 0 and 65535.");
+    }
+    return ensureDataFile();
+  })
     .then(() => {
-      app.listen(PORT, () => {
-        console.log(`SMART Daily running at http://localhost:${PORT}`);
+      const server = app.listen(PORT, HOST, () => {
+        console.log(`SMART Daily running at http://${HOST.includes(":") ? `[${HOST}]` : HOST}:${server.address().port}`);
+      });
+      server.on("error", (error) => {
+        console.error(`Failed to listen: ${error.message}`);
+        process.exitCode = 1;
       });
     })
     .catch((error) => {

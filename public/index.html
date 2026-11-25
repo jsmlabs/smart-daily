@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Zum Inhalt springen</a>
   <header class="app-shell-header">
     <div class="app-shell-header-inner">
       <a class="brand" href="#heute" aria-label="SMART Daily Startseite">
@@ -20,52 +21,42 @@
         <a class="nav-link" href="#historie" data-nav-page="historie">Historie</a>
         <a class="nav-link" href="#info" data-nav-page="info">Info</a>
       </nav>
-      <span class="version-badge">v1.0.1</span>
+      <span class="version-badge">v1.1.0</span>
     </div>
   </header>
 
-  <main class="page">
+  <main class="page" id="main-content" tabindex="-1">
     <section class="app-page" data-page="heute" aria-labelledby="heute-title">
       <header class="page-header page-header-compact">
-        <p class="eyebrow">HEUTE</p>
-        <h1 id="heute-title">Tagesziele klar definieren und abschliessen</h1>
-        <p class="intro">Der tägliche Arbeitsfluss: planen, durchführen, objektiv auswerten.</p>
+        <div>
+          <p class="eyebrow">ARBEITSBEREICH</p>
+          <h1 id="heute-title">Tagesziele</h1>
+          <p class="intro">Planen, durchführen, objektiv auswerten.</p>
+        </div>
+        <label class="summary-date-control">
+          <span>Arbeitstag</span>
+          <input id="summary-date" type="date">
+        </label>
       </header>
 
-      <section class="panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">TAGESAUSWERTUNG</p>
-            <h2>Tagesfortschritt</h2>
-          </div>
-          <label class="summary-date-control">
-            <span>Tag</span>
-            <input id="summary-date" type="date">
-          </label>
-        </div>
-        <div id="daily-summary" class="daily-summary"></div>
+      <section class="panel daily-overview-panel" aria-label="Tagesfortschritt">
+        <div id="daily-summary" class="daily-summary" aria-live="polite"></div>
       </section>
 
-      <section class="panel">
+      <div id="message" class="message workspace-message" role="status" hidden></div>
+      <div class="daily-workspace">
+
+      <section class="panel goals-panel">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">GESPEICHERTE ZIELE</p>
-            <h2>Tagesziele</h2>
+            <h2>Geplante &amp; bewertete Ziele</h2>
           </div>
           <button id="reload-button" class="secondary-button" type="button">Neu laden</button>
         </div>
         <div id="goals" class="goals"></div>
-      </section>
-
-      <section class="panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">NEUES TAGESZIEL</p>
-            <h2>Ziel definieren</h2>
-          </div>
-        </div>
-
-        <div id="message" class="message" hidden></div>
+        <details id="goal-composer" class="goal-composer">
+          <summary class="composer-summary"><span><strong>Neues Ziel</strong><small>SMART-Kriterien definieren</small></span></summary>
+          <div class="composer-body">
         <div id="goal-limit-status" class="goal-limit-status" aria-live="polite">
           <strong>0 / 3 Ziele</strong>
           <span>Für den ausgewählten Arbeitstag sind maximal drei SMART-Ziele vorgesehen.</span>
@@ -74,7 +65,7 @@
         <form id="goal-form">
           <div class="grid two-columns">
             <label>
-              <span>Datum</span>
+              <span>Zieldatum</span>
               <input id="date" name="date" type="date" required aria-describedby="date-error">
               <span id="date-error" class="field-error" data-field-error="date" hidden></span>
             </label>
@@ -100,51 +91,56 @@
             <input id="title" name="title" type="text" maxlength="160" required aria-describedby="title-error">
             <span id="title-error" class="field-error" data-field-error="title" hidden></span>
           </label>
+          <div class="grid two-columns smart-editor-grid">
           <label>
             <span>S - Spezifisch</span>
-            <textarea id="specific" name="specific" rows="4" required aria-describedby="specific-error"></textarea>
+            <textarea id="specific" name="specific" rows="3" required aria-describedby="specific-error"></textarea>
             <span id="specific-error" class="field-error" data-field-error="specific" hidden></span>
           </label>
           <label>
             <span>M - Messbar</span>
-            <textarea id="measurable" name="measurable" rows="4" required aria-describedby="measurable-error"></textarea>
+            <textarea id="measurable" name="measurable" rows="3" required aria-describedby="measurable-error"></textarea>
             <span id="measurable-error" class="field-error" data-field-error="measurable" hidden></span>
           </label>
           <label>
             <span>A - Attraktiv</span>
-            <textarea id="attractive" name="attractive" rows="4" required aria-describedby="attractive-error"></textarea>
+            <textarea id="attractive" name="attractive" rows="3" required aria-describedby="attractive-error"></textarea>
             <span id="attractive-error" class="field-error" data-field-error="attractive" hidden></span>
           </label>
           <label>
             <span>R - Realistisch</span>
-            <textarea id="realistic" name="realistic" rows="4" required aria-describedby="realistic-error"></textarea>
+            <textarea id="realistic" name="realistic" rows="3" required aria-describedby="realistic-error"></textarea>
             <span id="realistic-error" class="field-error" data-field-error="realistic" hidden></span>
           </label>
 
+          </div>
           <section class="acceptance-definition">
             <div class="acceptance-heading">
               <div>
                 <span id="acceptance-tests-label">Acceptance Tests (optional)</span>
                 <p id="acceptance-tests-help">Für Softwareziele verpflichtend vor der Umsetzung definieren: Ausgangszustand → Aktion → erwartetes Ergebnis.</p>
               </div>
-              <button id="add-acceptance-test" class="secondary-button" type="button">Test hinzufügen</button>
             </div>
             <div id="acceptance-tests-editor" class="acceptance-tests-editor"></div>
+            <div class="acceptance-add-row"><button id="add-acceptance-test" class="secondary-button add-test-button" type="button"><span aria-hidden="true">+</span> Test hinzufügen</button></div>
             <p id="acceptance-tests-error" class="field-error" hidden></p>
           </section>
-          <button id="save-goal-button" type="submit">Ziel speichern</button>
+          <button id="save-goal-button" type="submit" disabled>Ziel speichern</button>
         </form>
+          </div>
+        </details>
       </section>
 
-      <section class="panel">
+      <section class="panel closure-panel">
         <div class="section-heading">
           <div>
             <p class="eyebrow">TAGESABSCHLUSS</p>
             <h2>Arbeitstag abschliessen</h2>
           </div>
         </div>
-        <div id="day-closure" class="day-closure"></div>
+        <div id="day-closure" class="day-closure" aria-live="polite"></div>
       </section>
+      </div>
     </section>
 
     <section class="app-page" data-page="woche" aria-labelledby="woche-title" hidden>
@@ -201,7 +197,7 @@
               <h3>Erprobungszeitraum bewerten</h3>
             </div>
           </div>
-          <div id="pilot-review-message" class="message" hidden></div>
+          <div id="pilot-review-message" class="message" role="status" hidden></div>
           <div class="grid two-columns">
             <label>
               <span>Tagesstruktur verbessert?</span>
@@ -236,7 +232,7 @@
             <textarea id="pilot-conclusion" rows="4" placeholder="Optional: kurze Begründung oder Beobachtung zum Pilotverlauf"></textarea>
           </label>
           <p id="pilot-finalization-hint" class="pilot-finalization-hint"></p>
-          <button id="pilot-review-submit" type="submit">Pilot abschliessen</button>
+          <button id="pilot-review-submit" type="submit" disabled>Pilot abschliessen</button>
           <p id="pilot-review-saved" class="pilot-review-saved" hidden></p>
         </form>
       </section>
@@ -269,8 +265,8 @@
       <section class="panel panel-first info-grid">
         <div class="info-block">
           <p class="eyebrow">VERSION</p>
-          <h2>1.0.1</h2>
-          <p>Stabile Version mit nummerierten Acceptance Tests.</p>
+          <h2>1.1.0</h2>
+          <p>Reliability &amp; Integrity Update: robuste lokale Speicherung, validierte Eingaben und kompakter Arbeitsbereich.</p>
         </div>
         <div class="info-block">
           <p class="eyebrow">GRUNDPRINZIP</p>
@@ -286,6 +282,7 @@
     </section>
   </main>
 
+  <script src="/markdown.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

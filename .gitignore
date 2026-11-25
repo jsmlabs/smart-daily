@@ -5,3 +5,6 @@ data/day-closures.json
 .env
 .DS_Store
 Thumbs.db
+
+data/backups/
+data/*.tmp

@@ -79,4 +79,8 @@ assert.strictEqual(afterCompletion.completionRate, 75);
 assert.strictEqual(parseIsoWeek("2026-W00"), null);
 assert.strictEqual(parseIsoWeek("invalid"), null);
 
+assert.deepStrictEqual(parseIsoWeek("0001-W01"), { week: "0001-W01", startDate: "0001-01-01", endDate: "0001-01-07" });
+assert.deepStrictEqual(parseIsoWeek("0099-W01"), { week: "0099-W01", startDate: "0098-12-29", endDate: "0099-01-04" });
+assert.strictEqual(parseIsoWeek("0000-W01"), null);
+assert.strictEqual(parseIsoWeek("9999-W52"), null);
 console.log("Weekly summary tests: PASS");

@@ -25,6 +25,40 @@ const appPages = [...document.querySelectorAll("[data-page]")];
 const navLinks = [...document.querySelectorAll("[data-nav-page]")];
 
 let currentPilotSummary = null;
+let currentPilotPeriod = "";
+let pilotReviewFinalized = false;
+let pilotLoading = false;
+let pilotSaving = false;
+let goalSaving = false;
+let goalCreationAllowed = false;
+const pendingMutations = new Set();
+const latestRequests = new Map();
+
+function beginRequest(channel, context, getContext) {
+  const token = Symbol(channel);
+  latestRequests.set(channel, token);
+  return () => latestRequests.get(channel) === token && context === getContext();
+}
+
+function pilotPeriodKey() {
+  return `${pilotStartDateInput.value}/${pilotEndDateInput.value}`;
+}
+
+function updateGoalSaveButton() {
+  saveGoalButton.disabled = goalSaving || !goalCreationAllowed;
+}
+
+function syncGoalDeadline() {
+  const deadline = form.elements.terminated;
+  deadline.min = goalDateInput.value ? `${goalDateInput.value}T00:00` : "";
+  deadline.value = goalDateInput.value ? `${goalDateInput.value}T${deadline.value.slice(11, 16) || "16:30"}` : "";
+}
+
+function lockGoalForm() {
+  const controls = [...form.querySelectorAll("input, select, textarea, button")].filter(control => !control.disabled);
+  controls.forEach(control => { control.disabled = true; });
+  return () => { controls.forEach(control => { control.disabled = false; }); updateGoalSaveButton(); };
+}
 
 const DEFAULT_APP_PAGE = "heute";
 
@@ -190,6 +224,9 @@ function validateGoalForm() {
     }
   });
 
+  if (form.elements.date.value && form.elements.terminated.value && form.elements.terminated.value.slice(0, 10) < form.elements.date.value) {
+    fieldErrors.terminated = "Die Deadline darf nicht vor dem Zieldatum liegen.";
+  }
   Object.entries(fieldErrors).forEach(([field, text]) => setFieldError(field, text));
   return Object.keys(fieldErrors).length === 0;
 }
@@ -228,7 +265,9 @@ function addAcceptanceTestEditor(values = {}) {
     renumberAcceptanceTestEditors();
   });
   acceptanceTestsEditor.appendChild(row);
+  initializeMarkdownEditors(row);
   renumberAcceptanceTestEditors();
+  if (!Object.keys(values).length) row.querySelector("textarea")?.focus();
 }
 
 function updateAcceptanceRequirementUi() {
@@ -274,9 +313,9 @@ function renderAcceptanceTests(goal, mode = "display") {
               <strong>${index + 1}. Acceptance Test</strong>
               ${mode === "history" && test.result ? `<span class="test-result test-result-${escapeHtml(test.result)}">${test.result === "passed" ? "Bestanden" : "Nicht bestanden"}</span>` : ""}
             </div>
-            <p><strong>Ausgangszustand:</strong> ${escapeHtml(test.initialState)}</p>
-            <p><strong>Aktion:</strong> ${escapeHtml(test.action)}</p>
-            <p><strong>Erwartetes Ergebnis:</strong> ${escapeHtml(test.expectedResult)}</p>
+            <div class="acceptance-field-display"><strong>Ausgangszustand:</strong><div class="markdown-content">${SmartMarkdown.render(test.initialState)}</div></div>
+            <div class="acceptance-field-display"><strong>Aktion:</strong><div class="markdown-content">${SmartMarkdown.render(test.action)}</div></div>
+            <div class="acceptance-field-display"><strong>Erwartetes Ergebnis:</strong><div class="markdown-content">${SmartMarkdown.render(test.expectedResult)}</div></div>
           </article>
         `).join("")}
       </div>
@@ -323,23 +362,28 @@ function getLocalDateValue(date = new Date()) {
 }
 
 function getIsoWeekValue(dateValue) {
-  const date = new Date(`${dateValue}T12:00:00Z`);
-  if (Number.isNaN(date.getTime())) return "";
+  const date = new Date(`${dateValue}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || dateValue.startsWith("0000") ||
+      Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== dateValue) return "";
 
   const day = date.getUTCDay() || 7;
   const thursday = new Date(date);
   thursday.setUTCDate(date.getUTCDate() + 4 - day);
   const year = thursday.getUTCFullYear();
-  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const monday = new Date(thursday);
+  monday.setUTCDate(thursday.getUTCDate() - 3);
+  const sunday = new Date(thursday);
+  sunday.setUTCDate(thursday.getUTCDate() + 3);
+  if (year < 1 || year > 9999 || monday.getUTCFullYear() < 1 || sunday.getUTCFullYear() > 9999) return "";
+  const yearValue = String(year).padStart(4, "0");
+  const yearStart = new Date(`${yearValue}-01-01T00:00:00Z`);
   const week = Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7);
 
-  return `${year}-W${String(week).padStart(2, "0")}`;
+  return `${yearValue}-W${String(week).padStart(2, "0")}`;
 }
 
 function setDefaultDateValues() {
-  const now = new Date();
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  const today = localDate.toISOString().slice(0, 10);
+  const today = getLocalDateValue();
 
   document.getElementById("date").value = today;
 
@@ -368,13 +412,14 @@ function setDefaultDateValues() {
     }
   }
 
-  localDate.setHours(16, 30, 0, 0);
-  document.getElementById("terminated").value = localDate.toISOString().slice(0, 16);
+  form.elements.terminated.value = `${today}T16:30`;
+  syncGoalDeadline();
 }
 
 function showMessage(text, type = "success") {
   message.textContent = text;
   message.className = `message ${type}`;
+  message.setAttribute("role", type === "error" ? "alert" : "status");
   message.hidden = false;
 }
 
@@ -389,6 +434,7 @@ async function apiRequest(url, options = {}) {
   if (!response.ok) {
     const error = new Error(payload.error || "Request failed.");
     error.fieldErrors = payload.fieldErrors || {};
+    error.status = response.status;
     throw error;
   }
 
@@ -396,19 +442,25 @@ async function apiRequest(url, options = {}) {
 }
 
 async function loadGoals() {
-  const date = summaryDateInput.value || getLocalDateValue();
+  const date = summaryDateInput.value;
+  const isCurrent = beginRequest("goals", date, () => summaryDateInput.value);
+  if (!date) {
+    goalsContainer.innerHTML = '<p class="empty">Bitte einen Tag auswählen.</p>';
+    return;
+  }
   goalsContainer.innerHTML = '<p class="empty">Ziele werden geladen...</p>';
 
   try {
     const { goals } = await apiRequest(`/api/goals?date=${encodeURIComponent(date)}`);
-    renderGoals(goals, date);
+    if (isCurrent()) renderGoals(goals, date);
   } catch (error) {
-    goalsContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    if (isCurrent()) goalsContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
   }
 }
 
 async function loadDailySummary() {
   const date = summaryDateInput.value;
+  const isCurrent = beginRequest("daily", date, () => summaryDateInput.value);
 
   if (!date) {
     dailySummaryContainer.innerHTML = '<p class="empty">Bitte einen Tag auswählen.</p>';
@@ -419,14 +471,15 @@ async function loadDailySummary() {
 
   try {
     const { summary } = await apiRequest(`/api/daily-summary?date=${encodeURIComponent(date)}`);
-    renderDailySummary(summary);
+    if (isCurrent()) renderDailySummary(summary);
   } catch (error) {
-    dailySummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    if (isCurrent()) dailySummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
   }
 }
 
 async function loadDayClosure() {
   const date = summaryDateInput.value;
+  const isCurrent = beginRequest("closure", date, () => summaryDateInput.value);
 
   if (!date) {
     dayClosureContainer.innerHTML = '<p class="empty">Bitte einen Tag auswählen.</p>';
@@ -437,42 +490,38 @@ async function loadDayClosure() {
 
   try {
     const { dayClosure } = await apiRequest(`/api/day-closure?date=${encodeURIComponent(date)}`);
-    renderDayClosure(dayClosure);
+    if (isCurrent()) renderDayClosure(dayClosure);
   } catch (error) {
-    dayClosureContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    if (isCurrent()) dayClosureContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
   }
 }
 
 async function closeDay(date, button) {
+  const key = `day:${date}`;
+  if (pendingMutations.has(key) || button.disabled) return;
+  pendingMutations.add(key);
   button.disabled = true;
   hideMessage();
 
   try {
-    const { dayClosure } = await apiRequest("/api/day-closure", {
+    await apiRequest("/api/day-closure", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ date })
     });
 
     showMessage("Arbeitstag wurde abgeschlossen.");
-    renderDayClosure(dayClosure);
-    await Promise.all([loadGoals(), loadDailySummary(), loadWeeklySummary(), loadHistory(), loadPilotSummary()]);
+    await refreshData();
   } catch (error) {
     showMessage(error.message, "error");
     button.disabled = false;
+  } finally {
+    pendingMutations.delete(key);
   }
 }
 
 function renderDayClosure(dayClosure) {
-  const metrics = `
-    <div class="summary-grid">
-      ${renderSummaryMetric("Ziele", dayClosure.total)}
-      ${renderSummaryMetric("Geplant", dayClosure.planned)}
-      ${renderSummaryMetric("Erreicht", dayClosure.completed)}
-      ${renderSummaryMetric("Teilweise erreicht", dayClosure.partiallyCompleted)}
-      ${renderSummaryMetric("Nicht erreicht", dayClosure.notCompleted)}
-    </div>
-  `;
+  const metrics = `<p class="closure-count"><strong>${dayClosure.total - dayClosure.planned} / ${dayClosure.total}</strong> Ziele bewertet</p>`;
 
   if (dayClosure.isClosed) {
     dayClosureContainer.innerHTML = `
@@ -514,12 +563,15 @@ function renderDayClosure(dayClosure) {
 
   const button = dayClosureContainer.querySelector("[data-close-day]");
   if (button && dayClosure.canClose) {
-    button.addEventListener("click", () => closeDay(dayClosure.date, button));
+    button.addEventListener("click", () => {
+      if (window.confirm("Arbeitstag endgültig abschliessen? Dieser Abschluss kann nicht rückgängig gemacht werden.")) closeDay(dayClosure.date, button);
+    });
   }
 }
 
 async function loadWeeklySummary() {
   const week = summaryWeekInput.value;
+  const isCurrent = beginRequest("weekly", week, () => summaryWeekInput.value);
 
   if (!week) {
     weeklySummaryContainer.innerHTML = '<p class="empty">Bitte eine Kalenderwoche auswählen.</p>';
@@ -530,44 +582,74 @@ async function loadWeeklySummary() {
 
   try {
     const { summary } = await apiRequest(`/api/weekly-summary?week=${encodeURIComponent(week)}`);
-    renderWeeklySummary(summary);
+    if (isCurrent()) renderWeeklySummary(summary);
   } catch (error) {
-    weeklySummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    if (isCurrent()) weeklySummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
   }
 }
 
 async function loadPilotSummary() {
   const startDate = pilotStartDateInput.value;
   const endDate = pilotEndDateInput.value;
+  const period = pilotPeriodKey();
+  const isCurrent = beginRequest("pilot", period, pilotPeriodKey);
+  currentPilotSummary = null;
+  pilotLoading = true;
+  const samePeriod = currentPilotPeriod === period;
+  if (!samePeriod) clearPilotReview();
+  setPilotReviewLocked(true);
+  updatePilotFinalizationHint();
 
-  if (!startDate || !endDate) {
-    pilotSummaryContainer.innerHTML = '<p class="empty">Bitte Start- und Enddatum auswählen.</p>';
+  if (!isValidPilotPeriod(startDate, endDate)) {
+    pilotSummaryContainer.innerHTML = '<p class="empty">Bitte einen gültigen Pilotzeitraum auswählen.</p>';
+    pilotLoading = false;
     clearPilotReview();
     return;
   }
 
   pilotSummaryContainer.innerHTML = '<p class="empty">Pilot-Auswertung wird geladen...</p>';
-
   try {
     const [{ summary }, { review }] = await Promise.all([
       apiRequest(`/api/pilot-summary?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`),
       apiRequest(`/api/pilot-review?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`)
     ]);
+    if (!isCurrent()) return;
     currentPilotSummary = summary;
+    currentPilotPeriod = period;
+    pilotLoading = false;
     renderPilotSummary(summary);
-    renderPilotReview(review);
+    if (!pilotSaving) {
+      if (samePeriod && !review && !pilotReviewFinalized) {
+        setPilotReviewLocked(false);
+        updatePilotFinalizationHint();
+      } else renderPilotReview(review);
+    }
   } catch (error) {
+    if (!isCurrent()) return;
+    currentPilotSummary = null;
+    pilotLoading = false;
     pilotSummaryContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
     clearPilotReview();
   }
 }
 
+function pilotFinalizationBlocker() {
+  if (pilotLoading) return "Pilot-Auswertung wird geladen.";
+  if (!currentPilotSummary || currentPilotPeriod !== pilotPeriodKey()) return "Keine aktuelle Pilot-Auswertung verfügbar.";
+  if (!currentPilotSummary?.standardTwoWeekPilot) return "Für den finalen Pilotabschluss bitte einen zusammenhängenden Zeitraum von genau 14 Kalendertagen auswählen.";
+  if (currentPilotSummary.endDate > getLocalDateValue()) return "Ein Pilot kann nicht vor seinem Enddatum abgeschlossen werden.";
+  if (!currentPilotSummary.completedTotal) return "Ein Pilot benötigt mindestens ein bewertetes Ziel für den finalen Abschluss.";
+  if (currentPilotSummary.planned > 0) return "Alle geplanten Pilotziele müssen vor dem finalen Abschluss bewertet werden.";
+  return "";
+}
+
 function setPilotReviewLocked(locked) {
+  locked = locked || pilotSaving || pilotLoading || !currentPilotSummary || currentPilotPeriod !== pilotPeriodKey();
   pilotStructureRating.disabled = locked;
   pilotTraceabilityRating.disabled = locked;
   pilotOverallRating.disabled = locked;
   pilotConclusion.disabled = locked;
-  pilotReviewSubmit.disabled = locked || !currentPilotSummary?.standardTwoWeekPilot;
+  pilotReviewSubmit.disabled = locked || Boolean(pilotFinalizationBlocker());
 }
 
 function updatePilotFinalizationHint(review = null) {
@@ -576,15 +658,11 @@ function updatePilotFinalizationHint(review = null) {
     return;
   }
 
-  if (!currentPilotSummary?.standardTwoWeekPilot) {
-    pilotFinalizationHint.textContent = "Für den finalen Pilotabschluss bitte einen zusammenhängenden Zeitraum von genau 14 Kalendertagen auswählen.";
-    return;
-  }
-
-  pilotFinalizationHint.textContent = "Standard-Pilot erkannt: 14 Kalendertage. Die Schlussbewertung kann jetzt gespeichert werden.";
+  pilotFinalizationHint.textContent = pilotFinalizationBlocker() || "Standard-Pilot erkannt: 14 Kalendertage. Die Schlussbewertung kann jetzt gespeichert werden.";
 }
 
 function clearPilotReview() {
+  pilotReviewFinalized = false;
   pilotStructureRating.value = "";
   pilotTraceabilityRating.value = "";
   pilotOverallRating.value = "";
@@ -596,6 +674,7 @@ function clearPilotReview() {
 }
 
 function renderPilotReview(review) {
+  pilotReviewFinalized = Boolean(review?.finalizedAt);
   pilotReviewMessage.hidden = true;
 
   if (!review) {
@@ -628,6 +707,7 @@ function renderPilotReview(review) {
 
 async function savePilotReview(event) {
   event.preventDefault();
+  if (pilotSaving || pilotReviewFinalized) return;
   pilotReviewMessage.hidden = true;
   pilotReviewSaved.hidden = true;
 
@@ -641,27 +721,33 @@ async function savePilotReview(event) {
     return;
   }
 
-  if (!currentPilotSummary?.standardTwoWeekPilot) {
-    pilotReviewMessage.textContent = "Der finale Pilotabschluss benötigt einen Zeitraum von genau 14 Kalendertagen.";
+  const blocker = pilotFinalizationBlocker();
+  if (blocker) {
+    pilotReviewMessage.textContent = blocker;
     pilotReviewMessage.className = "message error";
     pilotReviewMessage.hidden = false;
     return;
   }
 
+  const payload = { startDate, endDate, structureRating: pilotStructureRating.value,
+    traceabilityRating: pilotTraceabilityRating.value, overallRating: pilotOverallRating.value,
+    reflection: pilotConclusion.value.trim() };
+  pilotSaving = true;
+  pilotStartDateInput.disabled = true;
+  pilotEndDateInput.disabled = true;
+  setPilotReviewLocked(true);
   try {
     const { review } = await apiRequest("/api/pilot-review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        startDate,
-        endDate,
-        structureRating: pilotStructureRating.value,
-        traceabilityRating: pilotTraceabilityRating.value,
-        overallRating: pilotOverallRating.value,
-        reflection: pilotConclusion.value.trim()
-      })
+      body: JSON.stringify(payload)
     });
 
+    if (pilotPeriodKey() !== `${startDate}/${endDate}`) return;
+    // Invalidate any review read that began before this commit.
+    latestRequests.delete("pilot");
+    pilotLoading = false;
+    if (!currentPilotSummary) await loadPilotSummary();
     renderPilotReview(review);
     pilotReviewMessage.textContent = "Pilot wurde abgeschlossen und gespeichert.";
     pilotReviewMessage.className = "message success";
@@ -670,35 +756,49 @@ async function savePilotReview(event) {
     pilotReviewMessage.textContent = error.message;
     pilotReviewMessage.className = "message error";
     pilotReviewMessage.hidden = false;
+  } finally {
+    pilotSaving = false;
+    pilotStartDateInput.disabled = false;
+    pilotEndDateInput.disabled = false;
+    setPilotReviewLocked(pilotReviewFinalized);
   }
 }
 
 async function loadHistory() {
+  const isCurrent = beginRequest("history", "", () => "");
   historyContainer.innerHTML = '<p class="empty">Historie wird geladen...</p>';
 
   try {
     const { history } = await apiRequest("/api/history");
-    renderHistory(history);
+    if (isCurrent()) renderHistory(history);
   } catch (error) {
-    historyContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
+    if (isCurrent()) historyContainer.innerHTML = `<p class="error-text">${escapeHtml(error.message)}</p>`;
   }
 }
 
 async function refreshData() {
-  await Promise.all([loadGoals(), loadDailySummary(), loadDayClosure(), loadWeeklySummary(), loadPilotSummary(), loadHistory()]);
+  await Promise.all([loadGoals(), loadDailySummary(), loadDayClosure(), loadWeeklySummary(), loadPilotSummary(), loadHistory(), updateGoalLimitStatus()]);
 }
 
 async function updateGoalLimitStatus() {
   const date = goalDateInput.value;
+  const isCurrent = beginRequest("goal-limit", date, () => goalDateInput.value);
+  goalCreationAllowed = false;
+  updateGoalSaveButton();
+  goalLimitStatus.classList.remove("goal-limit-reached");
 
   if (!date) {
     goalLimitStatus.innerHTML = `<strong>0 / ${DAILY_GOAL_LIMIT} Ziele</strong><span>Bitte zuerst einen Arbeitstag auswählen.</span>`;
-    saveGoalButton.disabled = true;
     return;
   }
 
+  goalLimitStatus.textContent = "Ziel-Limit wird geprüft...";
   try {
-    const { goals } = await apiRequest(`/api/goals?date=${encodeURIComponent(date)}`);
+    const [{ goals }, { dayClosure }] = await Promise.all([
+      apiRequest(`/api/goals?date=${encodeURIComponent(date)}`),
+      apiRequest(`/api/day-closure?date=${encodeURIComponent(date)}`)
+    ]);
+    if (!isCurrent()) return;
     const count = goals.length;
     const isLimitReached = count >= DAILY_GOAL_LIMIT;
     const displayCount = Math.min(count, DAILY_GOAL_LIMIT);
@@ -706,24 +806,27 @@ async function updateGoalLimitStatus() {
       ? ` Historische Daten enthalten ${count} Ziele und bleiben unverändert sichtbar.`
       : "";
 
-    goalLimitStatus.classList.toggle("goal-limit-reached", isLimitReached);
+    goalLimitStatus.classList.toggle("goal-limit-reached", isLimitReached || dayClosure.isClosed);
     goalLimitStatus.innerHTML = `
       <strong>${displayCount} / ${DAILY_GOAL_LIMIT} Ziele${count > DAILY_GOAL_LIMIT ? ` (${count} vorhanden)` : ""}</strong>
-      <span>${isLimitReached
+      <span>${dayClosure.isClosed ? "Dieser Arbeitstag ist abgeschlossen. Es können keine weiteren Ziele angelegt werden." : isLimitReached
         ? `Tageslimit erreicht. Es können keine weiteren Ziele für diesen Tag angelegt werden.${overflowNote}`
         : `Für diesen Arbeitstag können noch ${DAILY_GOAL_LIMIT - count} Ziel(e) angelegt werden.`}
       </span>
     `;
-    saveGoalButton.disabled = isLimitReached;
+    goalCreationAllowed = !isLimitReached && !dayClosure.isClosed;
+    updateGoalSaveButton();
   } catch (error) {
+    if (!isCurrent()) return;
     goalLimitStatus.classList.remove("goal-limit-reached");
     goalLimitStatus.innerHTML = `<strong>Ziel-Limit nicht verfügbar</strong><span>${escapeHtml(error.message)}</span>`;
-    saveGoalButton.disabled = false;
+    updateGoalSaveButton();
   }
 }
 
 async function createGoal(event) {
   event.preventDefault();
+  if (goalSaving || !goalCreationAllowed) return;
   hideMessage();
 
   if (!validateGoalForm()) {
@@ -758,6 +861,11 @@ async function createGoal(event) {
     acceptanceTests
   };
 
+  const selectedDay = summaryDateInput.value;
+  const selectedWeek = summaryWeekInput.value;
+  goalSaving = true;
+  const unlock = lockGoalForm();
+  updateGoalSaveButton();
   try {
     await apiRequest("/api/goals", {
       method: "POST",
@@ -767,24 +875,35 @@ async function createGoal(event) {
       body: JSON.stringify(payload)
     });
 
-    summaryDateInput.value = payload.date;
-    summaryWeekInput.value = getIsoWeekValue(payload.date);
+    if (summaryDateInput.value === selectedDay) summaryDateInput.value = payload.date;
+    if (summaryWeekInput.value === selectedWeek) summaryWeekInput.value = getIsoWeekValue(payload.date);
     form.reset();
+    form.querySelectorAll(".markdown-preview").forEach((preview) => { preview.hidden = true; preview.innerHTML = ""; });
+    form.querySelectorAll(".markdown-preview-toggle").forEach((button) => { button.textContent = "Vorschau"; button.setAttribute("aria-pressed", "false"); });
     acceptanceTestsEditor.innerHTML = "";
     updateAcceptanceRequirementUi();
     clearValidationErrors();
-    setDefaultDateValues();
+    goalDateInput.value = payload.date;
+    form.elements.terminated.value = `${payload.date}T16:30`;
+    syncGoalDeadline();
     showMessage("Tagesziel wurde gespeichert.");
-    await Promise.all([refreshData(), updateGoalLimitStatus()]);
+    await refreshData();
   } catch (error) {
     if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
       applyServerFieldErrors(error.fieldErrors);
     }
     showMessage(error.message, "error");
+    if (error.status === 409) await updateGoalLimitStatus();
+  } finally {
+    goalSaving = false;
+    unlock();
   }
 }
 
 async function completeGoal(goalId, status, reflection, testResults, controls, goalDate) {
+  const key = `goal:${goalId}`;
+  if (pendingMutations.has(key)) return;
+  pendingMutations.add(key);
   controls.forEach((control) => {
     control.disabled = true;
   });
@@ -799,8 +918,6 @@ async function completeGoal(goalId, status, reflection, testResults, controls, g
       body: JSON.stringify({ status, reflection, testResults })
     });
 
-    summaryDateInput.value = goalDate;
-    summaryWeekInput.value = getIsoWeekValue(goalDate);
     showMessage("Tagesziel wurde abgeschlossen.");
     await refreshData();
   } catch (error) {
@@ -808,21 +925,23 @@ async function completeGoal(goalId, status, reflection, testResults, controls, g
     controls.forEach((control) => {
       control.disabled = false;
     });
+  } finally {
+    pendingMutations.delete(key);
   }
 }
 
 function renderDailySummary(summary) {
   const noCompletedGoals = summary.completedTotal === 0;
-  const rateText = noCompletedGoals ? "Noch keine abgeschlossenen Ziele" : `${summary.completionRate} %`;
+  const rateText = noCompletedGoals ? "–" : `${summary.completionRate} %`;
 
   dailySummaryContainer.innerHTML = `
     <div class="summary-overview">
       <div>
-        <p class="summary-label">${escapeHtml(formatDate(summary.date))}</p>
+        <p class="summary-label">Tagesquote · ${escapeHtml(formatDate(summary.date))}</p>
         <strong class="summary-rate">${escapeHtml(rateText)}</strong>
-        <p class="summary-caption">Tagesquote</p>
+        <p class="summary-caption">${noCompletedGoals ? "Noch keine bewerteten Ziele" : `${summary.completedTotal} von ${summary.total} Zielen bewertet`}</p>
       </div>
-      <div class="summary-progress" aria-label="Tagesquote ${escapeHtml(String(summary.completionRate))} Prozent">
+      <div class="summary-progress" role="progressbar" aria-label="Tagesquote" aria-valuemin="0" aria-valuemax="100" ${noCompletedGoals ? 'aria-valuetext="Noch keine bewerteten Ziele"' : `aria-valuenow="${Math.max(0, Math.min(100, summary.completionRate))}"`}>
         <div class="summary-progress-bar" style="width: ${Math.max(0, Math.min(100, summary.completionRate))}%"></div>
       </div>
     </div>
@@ -1011,7 +1130,7 @@ function renderHistory(history) {
 
 function renderHistoryGoal(goal) {
   const reflection = goal.reflection
-    ? `<div class="history-detail"><strong>Reflexion</strong><p>${escapeHtml(goal.reflection)}</p></div>`
+    ? `<div class="history-detail"><strong>Reflexion</strong><div class="markdown-content">${SmartMarkdown.render(goal.reflection)}</div></div>`
     : "";
   const completedAt = goal.completedAt
     ? `<div class="history-detail"><strong>Abgeschlossen</strong><p>${escapeHtml(formatDateTime(goal.completedAt))}</p></div>`
@@ -1020,7 +1139,7 @@ function renderHistoryGoal(goal) {
     ? `<div class="history-detail"><strong>Planungsqualität</strong><p>${escapeHtml(planningQualityLabels[goal.planningQuality] || goal.planningQuality)}</p></div>`
     : "";
   const planningQualityReason = goal.planningQualityReason
-    ? `<div class="history-detail"><strong>Begründung Planungsqualität</strong><p>${escapeHtml(goal.planningQualityReason)}</p></div>`
+    ? `<div class="history-detail"><strong>Begründung Planungsqualität</strong><div class="markdown-content">${SmartMarkdown.render(goal.planningQualityReason)}</div></div>`
     : "";
 
   return `
@@ -1076,19 +1195,20 @@ function renderGoals(goals, date) {
   });
 
   goalsContainer.innerHTML = sortedGoals.map((goal) => `
-    <article class="goal-card">
-      <div class="goal-card-header">
-        <div>
-          <p class="goal-date">${escapeHtml(formatDate(goal.date))}</p>
+    <article class="goal-card goal-card-disclosure">
+      <details class="goal-disclosure">
+      <summary class="goal-card-header goal-card-summary">
+        <span class="goal-summary-main">
+          <strong class="goal-summary-title">${escapeHtml(goal.title)}</strong>
           ${renderGoalType(goal)}
-          <h3>${escapeHtml(goal.title)}</h3>
-        </div>
+          <span class="goal-date">Frist: ${escapeHtml(formatDateTime(goal.terminated))}</span>
+        </span>
 
         <span class="status-badge status-${escapeHtml(goal.status)}">
           ${escapeHtml(statusLabels[goal.status] || goal.status)}
         </span>
-      </div>
-
+      </summary>
+      <div class="goal-card-body">
       <dl class="smart-fields">
         ${renderField("S", "Spezifisch", goal.specific)}
         ${renderField("M", "Messbar", goal.measurable)}
@@ -1100,9 +1220,12 @@ function renderGoals(goals, date) {
       ${renderAcceptanceTests(goal, goal.status === "planned" ? "display" : "history")}
 
       ${goal.status === "planned" ? renderCompletionControls(goal) : renderCompletionResult(goal)}
+      </div>
+      </details>
     </article>
   `).join("");
 
+  initializeMarkdownEditors(goalsContainer);
   bindCompletionControls();
   bindPlanningQualityControls();
 }
@@ -1155,7 +1278,7 @@ function renderCompletionResult(goal) {
     ? `
       <div class="completion-detail">
         <strong>Reflexion</strong>
-        <p>${escapeHtml(goal.reflection)}</p>
+        <div class="markdown-content">${SmartMarkdown.render(goal.reflection)}</div>
       </div>
     `
     : "";
@@ -1175,7 +1298,7 @@ function renderCompletionResult(goal) {
         <strong>Planungsqualität</strong>
         <p>${escapeHtml(planningQualityLabels[goal.planningQuality] || goal.planningQuality)}</p>
       </div>
-      ${goal.planningQualityReason ? `<div class="completion-detail"><strong>Begründung</strong><p>${escapeHtml(goal.planningQualityReason)}</p></div>` : ""}
+      ${goal.planningQualityReason ? `<div class="completion-detail"><strong>Begründung</strong><div class="markdown-content">${SmartMarkdown.render(goal.planningQualityReason)}</div></div>` : ""}
       ${goal.planningQualityRatedAt ? `<div class="completion-detail"><strong>Bewertet</strong><p>${escapeHtml(formatDateTime(goal.planningQualityRatedAt))}</p></div>` : ""}
     `
     : `
@@ -1242,6 +1365,7 @@ function bindCompletionControls() {
         return;
       }
 
+      if (!window.confirm("Ziel endgültig abschliessen? Das Ergebnis kann danach nicht mehr verändert werden.")) return;
       completeGoal(
         goalId,
         status,
@@ -1268,7 +1392,9 @@ function bindPlanningQualityControls() {
 
     saveButton.addEventListener("click", async () => {
       const planningQuality = qualitySelect.value;
-      if (!planningQuality) return;
+      const key = `goal:${goalId}`;
+      if (!planningQuality || pendingMutations.has(key)) return;
+      pendingMutations.add(key);
 
       qualitySelect.disabled = true;
       reasonInput.disabled = true;
@@ -1285,7 +1411,6 @@ function bindPlanningQualityControls() {
           })
         });
 
-        summaryDateInput.value = goalDate;
         showMessage("Planungsqualität wurde gespeichert.");
         await refreshData();
       } catch (error) {
@@ -1293,6 +1418,8 @@ function bindPlanningQualityControls() {
         qualitySelect.disabled = false;
         reasonInput.disabled = false;
         saveButton.disabled = qualitySelect.value === "";
+      } finally {
+        pendingMutations.delete(key);
       }
     });
   });
@@ -1302,7 +1429,7 @@ function renderField(letter, label, value) {
   return `
     <div class="smart-field">
       <dt><strong>${letter}</strong> - ${label}</dt>
-      <dd>${escapeHtml(value)}</dd>
+      <dd class="markdown-content">${SmartMarkdown.render(value)}</dd>
     </div>
   `;
 }
@@ -1346,8 +1473,66 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+// Non-destructive Markdown preview: the original textarea remains the source of truth.
+function initializeMarkdownEditors(container) {
+  container.querySelectorAll("textarea:not([data-markdown-ready])").forEach((textarea) => {
+    textarea.dataset.markdownReady = "true";
+    const toolbar = document.createElement("div");
+    toolbar.className = "markdown-toolbar";
+    const hint = document.createElement("span");
+    hint.className = "markdown-hint";
+    hint.textContent = "Markdown: **fett**, *kursiv*, - Liste";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "markdown-preview-toggle";
+    button.textContent = "Vorschau";
+    button.setAttribute("aria-pressed", "false");
+    const preview = document.createElement("div");
+    preview.className = "markdown-preview markdown-content";
+    preview.hidden = true;
+    preview.setAttribute("aria-live", "polite");
+    toolbar.append(hint, button);
+    textarea.insertAdjacentElement("afterend", toolbar);
+    toolbar.insertAdjacentElement("afterend", preview);
+    button.addEventListener("click", () => {
+      const show = preview.hidden;
+      preview.hidden = !show;
+      button.textContent = show ? "Vorschau schliessen" : "Vorschau";
+      button.setAttribute("aria-pressed", String(show));
+      if (show) preview.innerHTML = SmartMarkdown.render(textarea.value) || '<p class="markdown-empty">Noch kein Text eingegeben.</p>';
+    });
+    textarea.addEventListener("input", () => {
+      if (!preview.hidden) preview.innerHTML = SmartMarkdown.render(textarea.value) || '<p class="markdown-empty">Noch kein Text eingegeben.</p>';
+    });
+  });
+}
+
+initializeMarkdownEditors(form);
+initializeMarkdownEditors(pilotReviewForm);
+const goalComposer = document.getElementById("goal-composer");
+let composerHasDraft = false;
+form.addEventListener("reset", () => { composerHasDraft = false; });
+form.addEventListener("input", () => { composerHasDraft = true; });
+form.addEventListener("change", () => { composerHasDraft = true; });
+form.addEventListener("click", (event) => {
+  if (event.target.closest("#add-acceptance-test, [data-remove-acceptance-test]")) composerHasDraft = true;
+});
+function syncFreshComposer() {
+  if (composerHasDraft || goalSaving || !summaryDateInput.value || goalDateInput.value === summaryDateInput.value) return;
+  goalDateInput.value = summaryDateInput.value;
+  syncGoalDeadline();
+  updateGoalLimitStatus();
+}
+goalComposer.addEventListener("toggle", () => {
+  if (goalComposer.open) syncFreshComposer();
+});
+document.querySelector(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.getElementById("main-content").focus();
+});
 addAcceptanceTestButton.addEventListener("click", () => addAcceptanceTestEditor());
-goalDateInput.addEventListener("change", updateGoalLimitStatus);
+goalDateInput.addEventListener("input", () => { syncGoalDeadline(); updateGoalLimitStatus(); });
+goalDateInput.addEventListener("change", () => { syncGoalDeadline(); updateGoalLimitStatus(); });
 form.addEventListener("submit", createGoal);
 form.addEventListener("input", (event) => {
   const field = event.target?.name;
@@ -1364,6 +1549,7 @@ form.addEventListener("input", (event) => {
 });
 reloadButton.addEventListener("click", refreshData);
 summaryDateInput.addEventListener("change", async () => {
+  syncFreshComposer();
   await Promise.all([loadDailySummary(), loadGoals(), loadDayClosure()]);
 });
 summaryWeekInput.addEventListener("change", loadWeeklySummary);
@@ -1372,19 +1558,31 @@ async function handlePilotPeriodChange() {
   await loadPilotSummary();
 }
 
-pilotStartDateInput.addEventListener("input", savePilotPeriod);
-pilotEndDateInput.addEventListener("input", savePilotPeriod);
+function invalidatePilotPeriod() {
+  if (currentPilotPeriod !== pilotPeriodKey()) {
+    currentPilotSummary = null;
+    clearPilotReview();
+  }
+  savePilotPeriod();
+}
+pilotStartDateInput.addEventListener("input", invalidatePilotPeriod);
+pilotEndDateInput.addEventListener("input", invalidatePilotPeriod);
 pilotStartDateInput.addEventListener("change", handlePilotPeriodChange);
 pilotEndDateInput.addEventListener("change", handlePilotPeriodChange);
 window.addEventListener("pagehide", savePilotPeriod);
-pilotReviewForm.addEventListener("submit", savePilotReview);
+pilotReviewForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (pilotSaving || pilotReviewFinalized) return;
+  if (pilotFinalizationBlocker()) { savePilotReview(event); return; }
+  if (window.confirm("Pilot endgültig abschliessen? Die Schlussbewertung kann danach nicht mehr verändert werden.")) savePilotReview(event);
+});
 historyReloadButton.addEventListener("click", loadHistory);
 
 navLinks.forEach((link) => {
   link.addEventListener("click", (event) => {
     event.preventDefault();
     showAppPage(link.dataset.navPage, { updateHash: true });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
 });
 window.addEventListener("hashchange", () => showAppPage(getRequestedPage()));
@@ -1392,7 +1590,7 @@ window.addEventListener("hashchange", () => showAppPage(getRequestedPage()));
 showAppPage(getRequestedPage());
 setDefaultDateValues();
 savePilotPeriod();
-Promise.all([refreshData(), updateGoalLimitStatus()]);
+refreshData();
 
 if (goalTypeInput) {
   goalTypeInput.addEventListener("change", updateAcceptanceRequirementUi);

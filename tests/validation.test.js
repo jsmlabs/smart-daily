@@ -46,3 +46,11 @@ console.log("Goal validation tests: PASS");
 const invalidGoalType = validateGoalPayload({ ...validGoal, goalType: "invalid" });
 assert.strictEqual(invalidGoalType.isValid, false);
 assert.ok(invalidGoalType.fieldErrors.goalType);
+
+const { isValidDateValue, isValidDeadline, localDateValue } = require("../lib/date-validation");
+for (const value of ["2000-02-29", "2024-02-29", "0099-01-01"]) assert.ok(isValidDateValue(value));
+for (const value of ["1900-02-29", "2025-02-29", "2026-04-31", "0000-01-01", null, ["2020-01-01"]]) assert.equal(isValidDateValue(value), false);
+for (const value of ["2020-02-29T16:30", "2020-02-29T00:00:00Z", "2020-02-29T16:30:59.123+01:00"]) assert.ok(isValidDeadline(value));
+for (const value of ["2020-02-29", "2020-02-29T24:00", "2020-02-29T16:30:60", "2020-02-30T16:30", null]) assert.equal(isValidDeadline(value), false);
+assert.equal(localDateValue(new Date(2020, 1, 29, 23, 59)), "2020-02-29");
+assert.equal(validateGoalPayload(null).isValid, false);

@@ -1,4 +1,4 @@
-# SMART Daily 1.0.1
+# SMART Daily 1.1.0
 
 SMART Daily is a lightweight local web application for defining, completing and evaluating a small number of daily SMART goals.
 
@@ -195,7 +195,7 @@ npm start
 Then open:
 
 ```text
-http://localhost:3000
+http://127.0.0.1:3000
 ```
 
 ## Tests
@@ -423,3 +423,69 @@ Version 1.0.1 improves Acceptance Test readability without changing the data mod
 - Removing an Acceptance Test automatically closes numbering gaps in the editor.
 - Saved goals, history and completion controls use the same numbering format.
 - The Info page now shows the current application version.
+
+## Persistence reliability (Phase 1)
+
+- Run only one SMART Daily server process per data directory. The shared in-process queue serializes the complete read/check/write sequence across goal creation, completion, planning-quality ratings, day closures and pilot reviews. The combined day-closure read uses the same queue.
+- JSON files retain their existing names and array format. No migration is required. Writes use unique temporary files in the destination directory, flush the file contents and rename into place. Existing files are not truncated in place.
+- Before replacing an existing valid JSON file, the server stores its exact previous contents in `data/backups/<filename>`. A file that does not yet exist has no previous version to back up. Each backup is a single rolling previous version, not a full history or an off-device backup. If the backup write fails, the primary write is not attempted.
+- Invalid JSON or a non-array root is rejected. If a primary file is missing but its backup exists, the server refuses to treat it as empty. A missing file without a backup is treated as a new empty collection. No automatic restoration or full record-schema validation is performed.
+- The default data directory is `data/`; `SMART_DAILY_DATA_DIR` optionally selects another directory (relative paths resolve from the working directory). Never point multiple running instances at the same directory.
+- The store protects concurrent HTTP requests within one process, not concurrent external file edits or multiple server processes. File contents are flushed before rename, but filesystem-specific crash/power-loss durability is not guaranteed.
+
+### Manual recovery
+
+1. Stop SMART Daily and any other processes accessing the data directory.
+2. Copy the entire data directory (including backups) to a separate safe location before changing anything.
+3. Inspect the affected backup in `data/backups/` and confirm it is a valid JSON array with the expected records.
+4. If appropriate, copy the selected backup over the corresponding primary file in `data/`. A rolling backup represents the previous successful state; the latest update may need to be re-entered. Review related goal/day-closure files for consistency before restarting. Do not restore unrelated files blindly.
+5. Start SMART Daily and verify the relevant goals, closures or pilot reviews.
+
+Run `npm test` to execute the original suites plus isolated JSON-persistence and real HTTP concurrency regression tests. Tests use temporary directories and do not modify the application's historical data.
+
+
+## Reliability update – Phase 2 (Backend Hardening)
+
+- Calendar dates are validated centrally as actual Gregorian `YYYY-MM-DD` dates (years 0001–9999). An omitted `/api/goals` date still returns all goals; an explicitly empty, repeated or invalid date returns HTTP 400.
+- Deadlines require an ISO date and time (`YYYY-MM-DDTHH:mm`, optional seconds, milliseconds and offset). The calendar date written in the deadline must not precede the goal date. Later deadlines remain allowed. Local date-time values are stored unchanged; no UTC conversion is applied by the server.
+- A final pilot review requires exactly 14 inclusive calendar days, an end date no later than today in the server's local timezone, at least one evaluated goal, and no remaining planned goals in that period. Existing finalized reviews remain readable; API draft reviews without an overall rating remain supported. This protects finalization at the time of saving; it does not freeze every underlying historical day or goal in the period.
+- POST API requests require a JSON object with `Content-Type: application/json`. Invalid JSON and invalid bodies return 400, oversized JSON returns 413, and unsupported request media types return 415. Unknown API endpoints return JSON 404. Internal failures return a generic 500 response; details stay in the server console.
+- Startup binds to `127.0.0.1` by default. `PORT` defaults to `3000`; `HOST` may be explicitly set to a different interface only if the deployment is protected appropriately. There is no authentication or hardened multi-user deployment support. Do not expose this server directly to untrusted networks.
+- `npm test` includes real HTTP regression checks and a startup binding test. All test data is created in isolated temporary directories. Existing data files are not migrated or rewritten during installation.
+- At the end of Phase 2, the version was still 1.0.1. Phase 3 subsequently addressed frontend timezone handling and state management.
+
+
+### Reliability update — Phase 3: frontend state management
+
+- Read requests for goals, daily/weekly summaries, day closure, history, goal availability and pilot summary use per-view request tokens and selection checks. Superseded results (including errors) do not overwrite current state.
+- The default deadline is 16:30 local time without a UTC conversion. Changing the goal date moves the deadline to that date and retains the chosen time; a later deadline can still be entered manually.
+- Goal creation and pilot submission are locked while saving. Goal completion, planning-quality updates and day closure have in-flight guards that survive rendering a new set of controls. The selected day/week is not overwritten by a late completion response.
+- Goal creation is unavailable while checking the day, for closed days, at the daily limit, or if availability cannot be verified. Use **Neu laden** to retry. The server remains authoritative. The form retains its input if saving fails.
+- Pilot state is cleared/locked when its period changes or loading fails; finalized reviews remain read-only. Pilot date selectors are locked while submitting.
+- The Markdown renderer escapes input and isolates links and code from emphasis processing. Only HTTP(S) links are supported; this remains a small Markdown subset, not a full CommonMark implementation.
+
+Validation: `npm test` includes `tests/frontend-state.test.js`, which executes frontend functions against a minimal test DOM with controlled API responses and verifies timezones using separate Node processes. It is not a browser E2E test. An optional Chromium regression suite is included as `tests/frontend-browser.py`. Install Python Playwright and its Chromium browser separately (or set `CHROMIUM_PATH`), then run `python tests/frontend-browser.py`. It creates a temporary isolated data directory. In the audit environment Chromium launched, but localhost navigation was blocked by administrator policy; the browser suite could not be completed there. No runtime dependencies were added.
+
+### Phase 4 – UI/UX refinement
+
+- The daily workspace uses a responsive overview and a dedicated closure panel. All five daily KPIs appear once; the closure panel shows assessed/total goals.
+- The goal composer and saved goal details use native keyboard-accessible disclosures. A fresh composer adopts the selected day; an edited draft retains its own date and inputs while switching views or collapsing the form. Drafts are not persisted across reloads.
+- Goal, day and pilot finalization require explicit confirmation. Existing backend validation and mutation locks still apply.
+- Status labels, contrast, focus outlines, disabled states, a skip link and reduced-motion support improve accessibility. No new runtime dependencies or storage changes.
+- `npm test` runs the existing regression suites. `python tests/ui-browser.py` optionally checks the actual UI assets in Chromium with synthetic API responses (Python Playwright and Chromium required); it is not an HTTP end-to-end test. `python tests/frontend-browser.py` remains the HTTP browser regression entry point.
+
+## Version 1.1.0 — Reliability & Integrity Update
+
+This release combines all five reliability phases. Package metadata, the lockfile, the navigation badge and the Info page identify version 1.1.0. No data migration or new runtime dependency is required. Calendar-week calculations now agree between the frontend and backend, including ISO year transitions; weeks outside the supported calendar year range 0001–9999 are rejected. Pilot weekday counts use whole weeks and a remainder of at most six days rather than iterating every date.
+
+### Install or upgrade
+
+1. Stop the running server and copy the existing `data/` directory (including backups) somewhere safe.
+2. For an existing installation, extract the cumulative update into its project directory and overwrite only the packaged source and documentation files. The update contains no `data/` files and is cumulative from 1.0.1. Preserve any local source customizations separately before overwriting.
+3. For a fresh installation, extract the clean full-project archive into a new directory. The server initializes an empty goals file on its first start. To carry over records, copy the existing `data/` directory before starting.
+4. From the project root, run `npm ci`, `npm test`, then `npm start`. Open `http://127.0.0.1:3000`.
+5. For rollback, stop the server and restore the previous project files and, if necessary, the corresponding saved data directory. Do not overwrite newer data blindly.
+
+### Release verification
+
+See `RELEASE-NOTES.md` for executed checks, remaining verification gates and limitations. `npm test` includes a real HTTP lifecycle smoke test (`tests/release-smoke.test.js`) that starts and restarts the normal Node server in an isolated data directory. The optional Python Playwright suites are run separately. A fresh dependency install and registry vulnerability scan require npm registry access. Never interpret an unavailable audit as a clean security result.

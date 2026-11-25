@@ -115,3 +115,17 @@ assert.strictEqual(nonStandard.standardTwoWeekPilot, false);
 assert.strictEqual(nonStandard.weekComparison, null);
 
 console.log("Pilot summary tests: PASS");
+
+// A complete Gregorian 400-year cycle contains exactly 20,871 weeks.
+assert.strictEqual(countWeekdays("2000-01-01", "2399-12-31"), 104355);
+for (let start = 1; start <= 7; start++) {
+  for (let duration = 1; duration <= 28; duration++) {
+    const date = new Date(Date.UTC(2024, 0, start));
+    const end = new Date(date); end.setUTCDate(end.getUTCDate() + duration - 1);
+    let expected = 0;
+    for (const cursor = new Date(date); cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      if (cursor.getUTCDay() >= 1 && cursor.getUTCDay() <= 5) expected++;
+    }
+    assert.strictEqual(countWeekdays(date.toISOString().slice(0, 10), end.toISOString().slice(0, 10)), expected);
+  }
+}
