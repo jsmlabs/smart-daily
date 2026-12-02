@@ -1,65 +1,66 @@
-# Technical reference
+# Technische Referenz
 
-[← Back to SMART Daily](../README.md)
+[← Zurück zu SMART Daily](../README.md)
 
-Implementation details, configuration, data recovery, API contracts and verification commands for SMART Daily v1.1.1.
+Implementierungsdetails, Konfiguration, Wiederherstellung, API-Verträge und Prüfkommandos für SMART Daily v1.1.1.
 
-## Business rules
+## Geschäftsregeln
 
-- Every goal requires a valid date, title (up to 160 characters), goal type and all SMART fields. The deadline cannot be dated before the goal.
-- A goal starts as `Geplant`. Completion is irreversible; `Erreicht` requires all defined acceptance tests to pass. Failed tests allow `Teilweise erreicht` or `Nicht erreicht`.
-- Planning quality can be rated once after completion. Historical goal content cannot be edited or deleted through the API.
-- A day can be closed only when it has at least one goal and no planned goals. Closed days cannot accept new goals.
-- A final pilot review requires a 14-day period, an end date that has been reached, at least one assessed goal and no remaining planned goals. Final reviews cannot be changed; underlying days are not automatically frozen.
+- Jedes Ziel benötigt ein gültiges Datum, einen Titel mit maximal 160 Zeichen, einen Zieltyp und alle SMART-Felder. Der Termin darf nicht vor dem Zieldatum liegen.
+- Pro Arbeitstag sind maximal drei Ziele zulässig.
+- Ein Ziel beginnt im Status `Geplant`. Der Abschluss ist irreversibel. Für `Erreicht` müssen alle definierten Akzeptanztests bestanden sein. Fehlgeschlagene Tests erlauben `Teilweise erreicht` oder `Nicht erreicht`.
+- Die Planungsqualität kann nach Abschluss einmal bewertet werden. Historische Zielinhalte können über die API weder bearbeitet noch gelöscht werden.
+- Ein Tag kann nur abgeschlossen werden, wenn mindestens ein Ziel vorhanden und kein Ziel mehr geplant ist. Abgeschlossene Tage nehmen keine neuen Ziele an.
+- Eine finale Pilotbewertung erfordert einen 14-tägigen Zeitraum, ein erreichtes Enddatum, mindestens ein bewertetes Ziel und keine verbleibenden geplanten Ziele. Finale Bewertungen sind unveränderlich; die zugrunde liegenden Tage werden nicht automatisch gesperrt.
 
-### Evaluation metrics
+### Auswertungsmetriken
 
-| Metric | Calculation |
+| Kennzahl | Berechnung |
 | --- | --- |
-| Daily / weekly completion | `(reached + 0.5 × partially reached) / assessed goals × 100` |
-| Pilot achievement | `reached / assessed goals × 100` |
-| Pilot usage | `used weekdays / weekdays in period × 100` |
+| Tages- und Wochenzielerreichung | `(erreicht + 0.5 × teilweise erreicht) / bewertete Ziele × 100` |
+| Pilot-Erreichungsquote | `erreicht / bewertete Ziele × 100` |
+| Pilot-Nutzungsquote | `genutzte Werktage / Werktage im Zeitraum × 100` |
 
-Assessed goals exclude `Geplant`. Weekly completion uses all assessed goals in the week, not the mean of daily percentages. Percentages are rounded to whole numbers; the backend returns zero when the denominator is zero. Weekdays are Monday–Friday, without public-holiday adjustments.
+Geplante Ziele werden ausgeschlossen. Wochenwerte basieren auf allen bewerteten Zielen der Woche. Prozentwerte werden auf ganze Zahlen gerundet; bei einem Nenner von null liefert das Backend null Prozent. Als Werktage gelten Montag bis Freitag ohne Feiertagskorrektur.
 
-## Architecture
+## Architektur
 
 ```text
 Browser (HTML / CSS / JavaScript)
             │ HTTP / JSON
-       Express server
+       Express-Server
             │
-   Validation & domain logic (lib/)
+   Validierung und Geschäftslogik (lib/)
             │
-   Serialized mutations + atomic writes
+   Serialisierte Mutationen und atomare Schreibvorgänge
             │
-      Local JSON + rolling backups
+      Lokale JSON-Dateien und rollierende Sicherungen
 ```
 
 ```text
 smart-daily/
-├── lib/             Domain rules, validation, summaries and persistence
-├── public/          German UI, styling and safe Markdown renderer
-├── tests/           Unit, HTTP, persistence and browser regression suites
-├── docs/            Technical reference and application screenshot
-├── server.js        Express entry point and API routes
-├── package.json     Runtime metadata and commands
+├── lib/             Geschäftslogik, Validierung, Auswertung und Persistenz
+├── public/          Deutsche Oberfläche, CSS und Markdown-Renderer
+├── tests/           Unit-, HTTP-, Persistenz- und Browser-Regressionstests
+├── docs/            Technische Referenz und Anwendungsabbildung
+├── server.js        Express-Einstiegspunkt und API-Routen
+├── package.json     Laufzeitmetadaten und Kommandos
 ├── package-lock.json
 ├── README.md
 └── RELEASE-NOTES.md
 ```
 
-One direct runtime dependency: Express. No build step, frontend framework or external database.
+Express ist die einzige direkte Laufzeitabhängigkeit. Kein Build-Schritt, Frontend-Framework oder externer Datenbankdienst erforderlich.
 
-## Configuration
+## Konfiguration
 
-| Variable | Default | Purpose |
+| Variable | Standard | Zweck |
 | --- | --- | --- |
-| `PORT` | `3000` | HTTP listening port (`0` selects a free port). |
-| `HOST` | `127.0.0.1` | Listening interface; keep loopback for local use. |
-| `SMART_DAILY_DATA_DIR` | `<project>/data` | Absolute or relative local data directory. |
+| `PORT` | `3000` | HTTP-Port; `0` wählt einen freien Port |
+| `HOST` | `127.0.0.1` | Netzwerkbindung; für lokale Nutzung beibehalten |
+| `SMART_DAILY_DATA_DIR` | `<Projekt>/data` | Absoluter oder relativer Datenpfad |
 
-PowerShell example:
+Beispiel für PowerShell:
 
 ```powershell
 $env:PORT = '3100'
@@ -67,52 +68,52 @@ $env:SMART_DAILY_DATA_DIR = 'C:\SMART-Daily\data'
 npm start
 ```
 
-Environment variables are read from the process; `.env` files are not automatically loaded.
+Umgebungsvariablen werden aus dem Prozess gelesen. `.env`-Dateien werden nicht automatisch geladen.
 
-## Local data and recovery
+## Lokale Daten und Wiederherstellung
 
-| File | Contents |
+| Datei | Inhalt |
 | --- | --- |
-| `data/goals.json` | Goals, acceptance tests and completion metadata |
-| `data/day-closures.json` | Workday closure records |
-| `data/pilot-reviews.json` | Qualitative pilot reviews |
-| `data/backups/` | Previous persisted version of each modified JSON file |
+| `data/goals.json` | Ziele, Akzeptanztests und Abschlussmetadaten |
+| `data/day-closures.json` | Tagesabschlüsse |
+| `data/pilot-reviews.json` | Qualitative Pilotbewertungen |
+| `data/backups/` | Vorherige persistierte Version jeder geänderten JSON-Datei |
 
-Data is created locally as needed and is excluded from Git. Mutations are serialized within one server process; writes use uniquely named temporary files and atomic replacement. The previous file is retained before replacement. A corrupt primary file, or a missing primary with an existing backup, is not silently reset.
+Daten entstehen lokal nach Bedarf und sind von Git ausgeschlossen. Mutationen werden innerhalb eines Serverprozesses serialisiert. Schreibvorgänge verwenden eindeutig benannte temporäre Dateien und atomaren Austausch. Vor dem Austausch bleibt die vorherige Datei erhalten. Eine beschädigte Primärdatei oder eine fehlende Primärdatei bei vorhandener Sicherung wird nicht stillschweigend zurückgesetzt.
 
-**Upgrade:** Stop the server, copy the entire configured data directory to a safe location, update the source (`git pull --ff-only origin main` in an existing clean checkout), run `npm ci` and `npm test`, then restart. No data migration is required for 1.1.x.
+**Aktualisierung:** Server stoppen, gesamtes konfiguriertes Datenverzeichnis separat sichern, Quellcode aktualisieren (`git pull --ff-only origin main` in einem sauberen Checkout), `npm ci` und `npm test` ausführen, anschliessend neu starten. Für 1.1.x ist keine Datenmigration erforderlich.
 
-**Recovery:** Stop the server, keep copies of both the current primary and backup, inspect the backup as valid JSON, then copy the selected backup over its corresponding primary file. Restart only after verifying the restored file. A rolling local backup is not a replacement for separate backups. Never run multiple server processes against the same data directory.
+**Wiederherstellung:** Server stoppen, Primärdatei und Sicherung separat kopieren, Sicherung auf gültiges JSON prüfen und die ausgewählte Sicherung über die entsprechende Primärdatei kopieren. Erst nach Prüfung neu starten. Rollierende lokale Sicherungen ersetzen keine unabhängigen Backups. Niemals mehrere Serverprozesse mit demselben Datenverzeichnis betreiben.
 
-## API reference
+## API-Referenz
 
-The API is local JSON over HTTP. POST requests require `Content-Type: application/json` and a JSON object. Date inputs use `YYYY-MM-DD`, week inputs `YYYY-Www`, and deadline inputs include a time.
+Die lokale HTTP-API verwendet JSON. POST-Anfragen benötigen `Content-Type: application/json` und ein JSON-Objekt. Datumswerte verwenden `YYYY-MM-DD`, Kalenderwochen `YYYY-Www`; Termine enthalten eine Uhrzeit.
 
-| Method | Endpoint | Purpose |
+| Methode | Endpunkt | Zweck |
 | --- | --- | --- |
-| GET | `/api/goals?date=YYYY-MM-DD` | Goals for a day (omit date for all goals) |
-| POST | `/api/goals` | Create a goal |
-| POST | `/api/goals/:id/complete` | Complete a goal |
-| POST | `/api/goals/:id/planning-quality` | Save planning quality |
-| GET | `/api/daily-summary?date=…` | Daily evaluation |
-| GET | `/api/weekly-summary?week=…` | Weekly evaluation |
-| GET / POST | `/api/day-closure` | Read closure by date / close a day |
-| GET | `/api/pilot-summary?startDate=…&endDate=…` | Pilot metrics |
-| GET / POST | `/api/pilot-review` | Read review by range / save review |
-| GET | `/api/history` | Completed goals grouped by date |
+| GET | `/api/goals?date=YYYY-MM-DD` | Tagesziele; ohne Datum alle Ziele |
+| POST | `/api/goals` | Ziel erstellen |
+| POST | `/api/goals/:id/complete` | Ziel abschliessen |
+| POST | `/api/goals/:id/planning-quality` | Planungsqualität speichern |
+| GET | `/api/daily-summary?date=…` | Tagesauswertung |
+| GET | `/api/weekly-summary?week=…` | Wochenauswertung |
+| GET / POST | `/api/day-closure` | Tagesabschluss lesen oder erstellen |
+| GET | `/api/pilot-summary?startDate=…&endDate=…` | Pilotmetriken |
+| GET / POST | `/api/pilot-review` | Pilotbewertung lesen oder speichern |
+| GET | `/api/history` | Abgeschlossene Ziele nach Datum |
 
-Validation errors use HTTP 400; conflicting state uses 409. Unknown resources return 404, unsupported media types 415, oversized payloads 413 and blocked local-access requests 403. Error responses contain an `error` string and optionally field-specific details.
+Validierungsfehler verwenden HTTP 400, Zustandskonflikte 409, unbekannte Ressourcen 404, nicht unterstützte Medientypen 415, zu grosse Anfragen 413 und blockierte lokale Zugriffe 403. Fehlerantworten enthalten einen `error`-String und optional feldbezogene Details.
 
-## Development and verification
+## Entwicklung und Qualitätssicherung
 
 ```sh
 npm test
 npm audit --omit=dev
 ```
 
-`npm test` runs 21 regression scripts, including real HTTP requests, concurrent writes, validation, frontend state and a restart lifecycle. Tests use isolated temporary data, not personal goals.
+`npm test` führt 21 Regressionsskripte aus, darunter reale HTTP-Anfragen, parallele Schreibvorgänge, Validierung, Frontend-Zustände und einen vollständigen Neustartzyklus. Die Tests verwenden isolierte temporäre Daten.
 
-Optional Chromium checks (Python and Playwright are test-only):
+Optionale Chromium-Prüfungen (Python und Playwright sind ausschliesslich Testwerkzeuge):
 
 ```sh
 python -m pip install playwright
@@ -121,8 +122,10 @@ python tests/ui-browser.py
 python tests/frontend-browser.py
 ```
 
-`ui-browser.py` loads actual assets with synthetic API responses. `frontend-browser.py` exercises browser-to-server HTTP. `CHROMIUM_PATH` can select an installed Chromium executable. See [release notes](../RELEASE-NOTES.md) for the actual verification results and outstanding checks.
+`ui-browser.py` lädt die tatsächlichen Anwendungsdateien mit synthetischen API-Antworten. `frontend-browser.py` prüft HTTP-Kommunikation zwischen Browser und Server. `CHROMIUM_PATH` kann auf eine installierte Chromium-Datei verweisen. Die [Versionshinweise](../RELEASE-NOTES.md) dokumentieren tatsächlich ausgeführte und offene Prüfungen.
 
-## Security and scope
+## Sicherheit und Betriebsgrenzen
 
-SMART Daily is designed for a trusted local user. Default loopback access checks reject arbitrary Host headers, cross-origin API requests with an Origin header are denied, and API responses are marked non-cacheable. These protections complement input validation; they are not authentication. The service does not support untrusted network exposure, multi-user isolation or multi-process storage. A manually configured non-loopback `HOST` bypasses the default loopback Host restriction and must not be used as a public deployment. Do not commit personal records or credentials.
+SMART Daily ist für einen vertrauenswürdigen lokalen Benutzer ausgelegt. Die standardmässige Loopback-Zugriffsprüfung weist beliebige Host-Header ab; ursprungsfremde API-Anfragen mit Origin-Header werden abgelehnt. API-Antworten sind als nicht zwischenspeicherbar gekennzeichnet. Diese Schutzmassnahmen ergänzen die Eingabevalidierung, ersetzen aber keine Authentifizierung.
+
+Öffentliche Netzwerkfreigabe, Mandantentrennung und Mehrprozessbetrieb werden nicht unterstützt. Ein manuell konfigurierter Nicht-Loopback-`HOST` umgeht die standardmässige Loopback-Host-Beschränkung und darf nicht für einen öffentlichen Betrieb verwendet werden. Persönliche Datensätze und Zugangsdaten gehören nicht in Git.
